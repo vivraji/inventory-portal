@@ -21,9 +21,9 @@ separate infrastructure task requiring approval; neither is configured here.
 - [Deployment history](docs/DEPLOYMENTS.md): verified deployments and recovery references.
 - [Contributor instructions](AGENTS.md): preservation, tests and approval rules.
 
-The Mac mini runs **Build 3** from application commit `cc2e35c`, verified on
-2026-12-03. It includes the full-size photo viewer, read-only component details,
-live open-bin lookup, category navigation and portal release history.
+The Mac mini runs **Build 4** from application commit `8cc7005`, verified on
+2026-12-03. It includes collapsible category navigation and clickable use case
+references, plus the full-size photo viewer and live open-bin lookup.
 
 Build numbers identify application releases, not individual Docker rebuilds or
 documentation commits. Once deployed, the footer shows the server's packaged build
@@ -79,7 +79,7 @@ inventory is inserted. Never delete or reset this directory as a setup shortcut.
   resolution. Cards and linked components open read-only. The
   **Use case / example** appears near the top, and **Edit component** opens the
   form to add an example, change details or replace a photo.
-- Build 4 adds a collapsible, searchable **Categories** list with item counts in
+- Browse the collapsible, searchable **Categories** list with item counts in
   the desktop sidebar. The category dropdown offers the same inventory filtering
   on phone and desktop.
 - Categories use readable Title Case with spaces (`Sensor Module`), preserving

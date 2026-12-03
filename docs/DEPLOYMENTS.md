@@ -7,7 +7,7 @@ timestamps are UTC. Keep backup contents, inventory values and secrets out of Gi
 
 ## Current and prepared versions
 
-- Latest verified application: **Build 3**, source commit `cc2e35c`, deployed with
+- Latest verified application: **Build 4**, source commit `8cc7005`, deployed with
   explicit owner approval on 2026-12-03.
 - Before Build 1 there was no displayed application build number. Do not assign
   historical numbers retroactively or confuse a documentation commit with image code.
@@ -16,6 +16,7 @@ timestamps are UTC. Keep backup contents, inventory values and secrets out of Gi
 
 | Application source | Changes | Consistent local backup | Retained previous image tag |
 | --- | --- | --- | --- |
+| Build 4 / `8cc7005` | Collapsible, searchable category navigation and clickable use case references | `backups/pre-build-4-20261203T105023Z` | `inventory-portal-inventory:pre-build-4-20261203` |
 | Build 3 / `cc2e35c` | Full-size photo viewer, read-only linked details, separate edit and upload controls | `backups/pre-build-3-20261203T103956Z` | `inventory-portal-inventory:pre-build-3-20261203` |
 | Build 2 / `416fdca` | Live open bins, reverse bin search, category navigation, photo details and use case examples | `backups/pre-build-2-20261203T103123Z` | `inventory-portal-inventory:pre-build-2-20261203` |
 | `721e296` / PR #9 | Selected AI similarity review, saved reports/decisions, aligned card controls | `backups/pre-selected-ai-review-20261112T000443Z` | `inventory-portal-inventory:pre-selected-ai-review` |
@@ -32,6 +33,13 @@ standalone deployment. Later verified images include their changes.
 
 ## Verification evidence
 
+- Build 4: 91 automated tests passed, including a category list with 58 entries.
+  The image booted offline with isolated data. Live LAN and Chromium/WebKit checks
+  verified category search, bounded scrolling, source links, photos and SSE.
+  All 99 records and 210 private artifacts matched the pre-deployment backup.
+  A separate approved data-only update populated 99 sourced use cases before
+  deployment and retained a private SQLite snapshot in
+  `backups/pre-use-case-examples-20261203T104630Z`.
 - Build 3: 91 automated tests passed. The image booted offline with isolated data.
   Read-only live LAN and Chromium/WebKit checks verified deep links, original-size
   photos, explicit editing, and the use case section. SQLite integrity and foreign

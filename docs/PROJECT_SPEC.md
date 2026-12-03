@@ -6,9 +6,9 @@ Maintain a professional electronics/microcontroller inventory on the owner's Mac
 mini, usable from Mac and iPhone over the trusted home network. Preserve all
 existing inventory, photographs and local configuration throughout development.
 
-The latest verified deployed application is **Build 3** from commit `cc2e35c`.
-It includes the full-size photo viewer, read-only component details, live bin
-lookup, category navigation and portal release notes.
+The latest verified deployed application is **Build 4** from commit `8cc7005`.
+It includes a collapsible category list, linked use case references, the
+full-size photo viewer, live bin lookup and portal release notes.
 [Release notes](RELEASE_NOTES.md) describe source changes;
 [deployment history](DEPLOYMENTS.md) records verified runtime updates.
 
