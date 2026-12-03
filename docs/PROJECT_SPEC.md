@@ -6,10 +6,9 @@ Maintain a professional electronics/microcontroller inventory on the owner's Mac
 mini, usable from Mac and iPhone over the trusted home network. Preserve all
 existing inventory, photographs and local configuration throughout development.
 
-The latest verified deployed application is `721e296` (PR #9). It includes the
-inventory, synchronization, photos, search, comparison and AI similarity-review
-features below. **Build 2 is prepared in the current branch:** it adds bin lookup
-and includes Build 1's build identification and portal release notes.
+The latest verified deployed application is **Build 2** from commit `416fdca`.
+It includes live bin lookup, component details and category navigation, as well
+as Build 1's build identification and portal release notes.
 [Release notes](RELEASE_NOTES.md) describe source changes;
 [deployment history](DEPLOYMENTS.md) records verified runtime updates.
 
@@ -163,7 +162,7 @@ Test long names/categories, expanded lists, phone/landscape/tablet/desktop width
 rotation and simulated keyboard/zoom in Chromium and WebKit. Actual iPhone camera,
 keyboard and background behavior still need device verification.
 
-## Build identification and release history — prepared, not deployed
+## Build identification and release history
 
 Build 1 begins explicit integer application build numbering. The packaged release
 manifest is the single source for `/api/build`, `/api/releases`, the visible footer,

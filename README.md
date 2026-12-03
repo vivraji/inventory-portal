@@ -21,10 +21,9 @@ separate infrastructure task requiring approval; neither is configured here.
 - [Deployment history](docs/DEPLOYMENTS.md): verified deployments and recovery references.
 - [Contributor instructions](AGENTS.md): preservation, tests and approval rules.
 
-The latest verified running application is commit `721e296` (PR #9), including
-selected-component AI reviews and aligned card controls. **Build 2 is prepared in
-this branch.** It adds bin lookup and includes Build 1's visible build footer and
-portal `/release-notes` page.
+The Mac mini runs **Build 2** from application commit `416fdca`, verified on
+2026-12-03. It includes live open-bin lookup, category navigation, component
+details and Build 1's visible build footer and portal `/release-notes` page.
 
 Build numbers identify application releases, not individual Docker rebuilds or
 documentation commits. Once deployed, the footer shows the server's packaged build
