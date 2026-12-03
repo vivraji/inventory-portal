@@ -21,9 +21,9 @@ separate infrastructure task requiring approval; neither is configured here.
 - [Deployment history](docs/DEPLOYMENTS.md): verified deployments and recovery references.
 - [Contributor instructions](AGENTS.md): preservation, tests and approval rules.
 
-The Mac mini runs **Build 2** from application commit `416fdca`, verified on
-2026-12-03. It includes live open-bin lookup, category navigation, component
-details and Build 1's visible build footer and portal `/release-notes` page.
+The Mac mini runs **Build 3** from application commit `cc2e35c`, verified on
+2026-12-03. It includes the full-size photo viewer, read-only component details,
+live open-bin lookup, category navigation and portal release history.
 
 Build numbers identify application releases, not individual Docker rebuilds or
 documentation commits. Once deployed, the footer shows the server's packaged build

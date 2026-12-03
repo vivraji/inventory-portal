@@ -7,9 +7,8 @@ timestamps are UTC. Keep backup contents, inventory values and secrets out of Gi
 
 ## Current and prepared versions
 
-- Latest verified application: **Build 2**, source commit `416fdca`, deployed with
-  explicit owner approval on 2026-12-03. It includes Build 1's visible build
-  identification and portal release history.
+- Latest verified application: **Build 3**, source commit `cc2e35c`, deployed with
+  explicit owner approval on 2026-12-03.
 - Before Build 1 there was no displayed application build number. Do not assign
   historical numbers retroactively or confuse a documentation commit with image code.
 
@@ -17,6 +16,7 @@ timestamps are UTC. Keep backup contents, inventory values and secrets out of Gi
 
 | Application source | Changes | Consistent local backup | Retained previous image tag |
 | --- | --- | --- | --- |
+| Build 3 / `cc2e35c` | Full-size photo viewer, read-only linked details, separate edit and upload controls | `backups/pre-build-3-20261203T103956Z` | `inventory-portal-inventory:pre-build-3-20261203` |
 | Build 2 / `416fdca` | Live open bins, reverse bin search, category navigation, photo details and use case examples | `backups/pre-build-2-20261203T103123Z` | `inventory-portal-inventory:pre-build-2-20261203` |
 | `721e296` / PR #9 | Selected AI similarity review, saved reports/decisions, aligned card controls | `backups/pre-selected-ai-review-20261112T000443Z` | `inventory-portal-inventory:pre-selected-ai-review` |
 | `351dc5e` | Correct different-function sensor matching | `backups/pre-sensor-matcher-20261111T200500Z` | `inventory-portal-inventory:pre-sensor-matcher` |
@@ -32,6 +32,10 @@ standalone deployment. Later verified images include their changes.
 
 ## Verification evidence
 
+- Build 3: 91 automated tests passed. The image booted offline with isolated data.
+  Read-only live LAN and Chromium/WebKit checks verified deep links, original-size
+  photos, explicit editing, and the use case section. SQLite integrity and foreign
+  keys passed, and the 99 existing records and all private files matched the backup.
 - Build 2: 91 Python, JavaScript, Chromium and WebKit tests passed, including a
   saved bin move across two browser tabs. The image booted offline with isolated
   data. Live LAN HTTP, build, releases, assets, photos, SSE and read-only Chromium
