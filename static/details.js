@@ -22,7 +22,22 @@ function showComponentDetails(component) {
     const dialog = document.getElementById('componentDetails');
     dialog.querySelector('h2').textContent = component.name;
     dialog.querySelector('.inventory-number').textContent = component.inventory_number || '';
-    dialog.querySelector('#detailExample').textContent = component.use_case?.trim() || 'No example has been added yet.';
+    const example = dialog.querySelector('#detailExample');
+    const text = component.use_case?.trim() || 'No example has been added yet.';
+    example.replaceChildren();
+    for (const line of text.split('\n')) {
+        if (example.childNodes.length) example.append('\n');
+        if (!/^https:\/\/[^\s]+$/i.test(line)) {
+            example.append(line);
+            continue;
+        }
+        const link = document.createElement('a');
+        link.href = line;
+        link.textContent = line;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        example.append(link);
+    }
 
     const gallery = dialog.querySelector('.detail-photos');
     const controls = dialog.querySelector('.photo-controls');

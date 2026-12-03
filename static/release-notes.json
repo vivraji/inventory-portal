@@ -1,5 +1,16 @@
 [
   {
+    "build_number": 4,
+    "date": "2026-12-03",
+    "title": "Compact category navigation and use case links",
+    "commit": null,
+    "changes": [
+      "Expand or collapse the sidebar category list and find categories with an inline search box.",
+      "Keep the category list within the sidebar viewport and preserve the selected category when it is collapsed.",
+      "Open HTTPS references directly from a component's use case."
+    ]
+  },
+  {
     "build_number": 3,
     "date": "2026-12-03",
     "title": "Full-size photo viewing and read-only details",

@@ -70,8 +70,9 @@ modification timestamps. Never replace/recreate the live database to migrate.
   front/back photo gallery and an explicit Edit button. The full-size viewer
   offers fit-to-screen and original-size views. File inputs are separate from
   photo previews. The optional use case field is searchable and displayed near
-  the top of the detail view. The desktop category navigation shares the
-  inventory category filter.
+  the top of the detail view, with clickable HTTPS references. The desktop
+  category navigation shares the inventory category filter and has a
+  collapsible, searchable list with its own bounded scroll area.
 - Full-record updates remain last-write-wins; there is no optimistic edit locking.
   Projects and storage are free text, not BOM/bin entities.
 

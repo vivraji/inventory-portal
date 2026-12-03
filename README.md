@@ -79,8 +79,9 @@ inventory is inserted. Never delete or reset this directory as a setup shortcut.
   resolution. Cards and linked components open read-only. The
   **Use case / example** appears near the top, and **Edit component** opens the
   form to add an example, change details or replace a photo.
-- Browse categories and their item counts in the desktop sidebar. The category
-  dropdown offers the same filtering on phone and desktop.
+- Build 4 adds a collapsible, searchable **Categories** list with item counts in
+  the desktop sidebar. The category dropdown offers the same inventory filtering
+  on phone and desktop.
 - Categories use readable Title Case with spaces (`Sensor Module`), preserving
   acronyms such as USB, LEDs, ICs and I2C. Case/spacing variants share a filter label;
   distinct functional subcategories are retained.

@@ -7,6 +7,14 @@ Build 1 starts explicit application build numbering. Earlier releases had no dis
 build number and are identified by their application commit. Entries describe source
 contents, not proof of deployment; see [deployment history](DEPLOYMENTS.md) for verified releases.
 
+## Build 4 — Compact category navigation and use case links
+
+Date: 2026-12-03
+
+- Expand or collapse the sidebar category list and find categories with an inline search box.
+- Keep the category list within the sidebar viewport and preserve the selected category when it is collapsed.
+- Open HTTPS references directly from a component's use case.
+
 ## Build 3 — Full-size photo viewing and read-only details
 
 Date: 2026-12-03

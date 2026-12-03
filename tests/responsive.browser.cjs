@@ -258,11 +258,14 @@ for (const [name,engine] of Object.entries({chromium,webkit})) {
             const page=await context.newPage();
             const records=[
                 {...component,id:'one',inventory_number:'INV-000001',name:'Light Detector',category:'Sensor Module',model:'LD-1',notes:'Photoresistor module',vendor:'Amazon',location:'Drawer A / Bin 03',
-                    image:'/uploads/front.png', image_back:'/uploads/back.png', use_case:'Measure ambient light for an automatic night light.'},
+                    image:'/uploads/front.png', image_back:'/uploads/back.png',
+                    use_case:'Measure ambient light for an automatic night light.\n\nReference\nhttps://example.test/photocell'},
                 {...component,id:'two',inventory_number:'INV-000002',name:'Optical Detector',category:'Photo Sensor',model:'OD-2',notes:'Photodiode sensor',vendor:'Mouser',location:'Bin 03'},
                 {...component,id:'three',inventory_number:'INV-000003',name:'Voltage Regulator',category:'Power',model:'VR-24',notes:'Switching power supply',vendor:'Digi-Key',location:'Drawer A / Bin a-1a.1'}];
             const links={one:[{id:'two',name:records[1].name,inventory_number:'INV-000002'}],
                 two:[{id:'one',name:records[0].name,inventory_number:'INV-000001'}],three:[]};
+            const categoryLabels=['Sensor Module','Photo Sensor','Power',
+                ...Array.from({length:55},(_,index)=>'Fixture category '+(index+1))];
             await page.route('**/uploads/**',route=>route.fulfill({contentType:'image/png',body:png}));
             await context.route(url=>url.pathname.startsWith('/api/')&&url.pathname!=='/api/events',route=>{
                 const request=route.request();
@@ -275,7 +278,7 @@ for (const [name,engine] of Object.entries({chromium,webkit})) {
                     return route.fulfill({json:records[2]});
                 }
                 return route.fulfill({json:endpoint==='/api/components'?records:endpoint==='/api/components/relationships'?links:
-                    {types:3,units:3,low_stock:3,categories:['Sensor Module','Photo Sensor','Power'],locations:records.map(record=>record.location)}});
+                    {types:3,units:3,low_stock:3,categories:categoryLabels,locations:records.map(record=>record.location)}});
             });
             await page.goto(fixture.url);await page.locator('.component').nth(2).waitFor();
             assert.equal(await page.locator('.similarity-links').count(),2);
@@ -341,7 +344,8 @@ for (const [name,engine] of Object.entries({chromium,webkit})) {
             const detail = page.getByRole('dialog',{name:'Light Detector'});
             await detail.waitFor();
             assert.equal(await detail.locator('.detail-photos img').count(),2);
-            assert.equal(await detail.getByText(records[0].use_case,{exact:true}).count(),1);
+            assert.match(await detail.locator('#detailExample').innerText(),/automatic night light/);
+            assert.equal(await detail.getByRole('link',{name:'https://example.test/photocell'}).getAttribute('href'),'https://example.test/photocell');
             await detail.getByRole('button',{name:'Back',exact:true}).click();
             await page.waitForFunction(() => document.querySelector('.detail-photos').scrollLeft > 0);
             let fileChoosers=0;
@@ -365,10 +369,23 @@ for (const [name,engine] of Object.entries({chromium,webkit})) {
             await page.getByRole('button',{name:'Cancel',exact:true}).click();
             await page.setViewportSize({width:1024,height:768});
             const categories=page.getByRole('navigation',{name:'Inventory categories'});
+            const categorySummary=page.getByText('Categories (58)',{exact:true});
+            assert.equal(await categories.isVisible(),false);
+            await categorySummary.click();
+            const categoryHeight=await categories.evaluate(nav=>({visible:nav.clientHeight,total:nav.scrollHeight}));
+            assert.ok(categoryHeight.visible <= 336 && categoryHeight.total > categoryHeight.visible,JSON.stringify(categoryHeight));
+            const categorySearch=page.getByRole('searchbox',{name:'Find a category'});
+            await categorySearch.fill('unknown');
+            assert.equal(await page.getByText('No matching categories.',{exact:true}).isVisible(),true);
+            await categorySearch.fill('photo');
+            assert.equal(await categories.getByRole('button').count(),1);
             const sensor=categories.getByRole('button',{name:'Photo Sensor 1'});
             await sensor.click();
             assert.equal(await sensor.getAttribute('aria-pressed'),'true');
             assert.deepEqual(await page.locator('.component .name').allTextContents(),['Optical Detector']);
+            await categorySummary.click();
+            assert.equal(await categories.isVisible(),false);
+            assert.equal(await page.locator('#categoryFilter').inputValue(),'Photo Sensor');
             await page.getByRole('link',{name:/All inventory/}).click();
             assert.equal(await page.locator('.component').count(),3);
             await page.goto(fixture.url+'/#component=two');
