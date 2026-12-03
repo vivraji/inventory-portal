@@ -99,6 +99,11 @@ class ApiTests(unittest.TestCase):
         cleared = self.client.put(path, json={'name': created['name'], 'use_case': ''}).json()
         self.assertEqual(cleared['use_case'], '')
 
+    def test_sensor_and_switch_category_acronyms_are_preserved(self):
+        for label, canonical in [('pir motion sensor modules', 'PIR Motion Sensor Modules'),
+                                 ('Mosfet switch modules', 'MOSFET Switch Modules')]:
+            self.assertEqual(self.module.normalize_category(label), canonical)
+
     def test_invalid_records_are_rejected_without_mutating_inventory(self):
         existing = self.create()
         for fields in [{'name': ''}, {'name': 'x' * 181}, {'quantity': -1},

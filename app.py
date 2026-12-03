@@ -154,7 +154,7 @@ def normalize_category(value):
     acronyms = {'ic':'IC','ics':'ICs','led':'LED','leds':'LEDs','lcd':'LCD','oled':'OLED',
                 'usb':'USB','pcb':'PCB','pcbs':'PCBs','mcu':'MCU','mcus':'MCUs','rf':'RF',
                 'dc':'DC','ac':'AC','i2c':'I2C','spi':'SPI','uart':'UART','wifi':'WiFi',
-                'iot':'IoT','smd':'SMD','gpio':'GPIO','gps':'GPS','ir':'IR','rtc':'RTC',
+                'iot':'IoT','smd':'SMD','gpio':'GPIO','gps':'GPS','ir':'IR','pir':'PIR','mosfet':'MOSFET','rtc':'RTC',
                 'can':'CAN','rs232':'RS232','rs485':'RS485','esp32':'ESP32','esp8266':'ESP8266','3d':'3D'}
     return re.sub(r'[^\W_]+',lambda match:acronyms.get(match[0].casefold(),match[0].lower().capitalize()),value).strip() or 'Other'
 
