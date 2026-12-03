@@ -22,9 +22,9 @@ separate infrastructure task requiring approval; neither is configured here.
 - [Contributor instructions](AGENTS.md): preservation, tests and approval rules.
 
 The latest verified running application is commit `721e296` (PR #9), including
-selected-component AI reviews and aligned card controls. **Build 1 is prepared in
-this branch and is not deployed yet.** It adds the visible build footer and the
-portal's `/release-notes` page. Older builds had no displayed build number.
+selected-component AI reviews and aligned card controls. **Build 2 is prepared in
+this branch.** It adds bin lookup and includes Build 1's visible build footer and
+portal `/release-notes` page.
 
 Build numbers identify application releases, not individual Docker rebuilds or
 documentation commits. Once deployed, the footer shows the server's packaged build
@@ -64,6 +64,22 @@ inventory is inserted. Never delete or reset this directory as a setup shortcut.
   typos such as `phoot`, `phto` and `Amzon` are supported. Multiword queries can
   match across fields. Category and location filters still apply. Search does not
   inspect photo pixels or upload paths and does not call AI providers.
+- Enter `03` in **Bin number** to see all components at `03`, `Bin 03` or
+  `Drawer A / Bin 03`. The lookup uses existing storage locations and combines with
+  the other filters. Enter the bin number as written, including any leading zeros.
+- Enter `a1a2` in **Bin number** or **Storage location** to format it as `A-1A.2`.
+  Search for `A-1A` to see both slots. Expand **Open bins** to see unassigned
+  slots in rack A, columns 1–5, rows A–E. Each bin has slots `.1` and `.2`.
+  Any saved component assigned to a slot occupies it, including at zero stock.
+  A parent location without a slot suffix is flagged when a slot could be occupied.
+  To move a part, edit its storage location and save. Open bins updates in the
+  current portal and on other connected devices. A slot opens after its last
+  assigned component moves or is removed.
+- Select an inventory card to view its details and swipe or scroll between its
+  saved front and back photos. Choose **Edit component** to change details or
+  add a part-specific **Use case / example**.
+- Browse categories and their item counts in the desktop sidebar. The category
+  dropdown offers the same filtering on phone and desktop.
 - Categories use readable Title Case with spaces (`Sensor Module`), preserving
   acronyms such as USB, LEDs, ICs and I2C. Case/spacing variants share a filter label;
   distinct functional subcategories are retained.

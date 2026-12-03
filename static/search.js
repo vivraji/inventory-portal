@@ -1,6 +1,54 @@
 function searchText(value) {
     return String(value).toLowerCase().normalize('NFKD').replace(/\p{M}/gu,'');
 }
+function canonicalBinCode(value) {
+    const match = value.trim().match(/^([a-z])\s*-?\s*(\d+)\s*([a-z])(?:\s*\.?\s*(\d+))?$/i);
+    if (!match) return '';
+
+    const [, rack, column, row, slot] = match;
+    const bin = rack.toUpperCase() + '-' + column + row.toUpperCase();
+    return slot ? bin + '.' + slot : bin;
+}
+function formatBinInput(input) {
+    const code = canonicalBinCode(input.value);
+    if (code && code !== input.value) input.value = code;
+}
+function storageBinCode(location = '') {
+    const label = location.split('/').at(-1).trim().replace(/^bin\s+/i, '');
+    return canonicalBinCode(label);
+}
+const storageBinSlots = Array.from('ABCDE').flatMap(row =>
+    Array.from({length: 5}, (_, index) => {
+        const bin = 'A-' + (index + 1) + row;
+        return [bin + '.1', bin + '.2'];
+    }).flat()
+);
+function binAvailability(components) {
+    const occupied = new Set(components.map(component => storageBinCode(component.location || '')));
+    const open = [];
+    const needsAssignment = new Set();
+    for (const slot of storageBinSlots) {
+        if (occupied.has(slot)) continue;
+        const parent = slot.split('.')[0];
+        if (occupied.has(parent)) needsAssignment.add(parent);
+        else open.push(slot);
+    }
+    return {open, needsAssignment: [...needsAssignment]};
+}
+function componentMatchesBin(component, query) {
+    const entered = query.trim().toLowerCase();
+    if (!entered) return true;
+
+    const location = (component.location || '').trim().toLowerCase();
+    const binLabel = location.split('/').at(-1).trim();
+    const binNumber = binLabel.replace(/^bin\s+/, '');
+    const code = canonicalBinCode(entered.replace(/^bin\s+/, ''));
+    if (code) {
+        const stored = storageBinCode(location);
+        return stored === code || stored.startsWith(code + '.');
+    }
+    return location === entered || binNumber === entered.replace(/^bin\s+/, '');
+}
 function nearWord(left, right, limit) {
     left=Array.from(left);right=Array.from(right);
     if(Math.abs(left.length-right.length)>limit)return false;

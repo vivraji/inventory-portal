@@ -1,3 +1,10 @@
+const componentDetailFields = [
+    ['category','Category'], ['manufacturer','Manufacturer'], ['model','Model / part number'],
+    ['quantity','Quantity'], ['min_quantity','Low-stock threshold'], ['location','Storage'],
+    ['project','Project'], ['vendor','Vendor'], ['price','Unit price (USD)'],
+    ['datasheet','Datasheet URL'], ['notes','Notes'], ['use_case','Use case / example']
+];
+
 function renderComponentComparison(container, left, right) {
     container.replaceChildren();
     const table = document.createElement('table');
@@ -8,10 +15,7 @@ function renderComponentComparison(container, left, right) {
     }
     head.append(titles);table.append(head);
     const body = document.createElement('tbody');
-    const fields = [['name','Name'],['category','Category'],['manufacturer','Manufacturer'],['model','Model / part'],
-        ['quantity','Quantity'],['min_quantity','Low-stock threshold'],['location','Storage'],['project','Project'],
-        ['vendor','Vendor'],['price','Unit price (USD)'],['datasheet','Datasheet URL'],['notes','Notes']];
-    for (const [key,label] of fields) {
+    for (const [key,label] of [['name','Name'], ...componentDetailFields]) {
         const row = document.createElement('tr'), heading = document.createElement('th');
         heading.scope='row';heading.textContent=label;row.append(heading);
         for (const component of [left,right]) {

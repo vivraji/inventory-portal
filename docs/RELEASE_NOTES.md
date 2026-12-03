@@ -7,6 +7,15 @@ Build 1 starts explicit application build numbering. Earlier releases had no dis
 build number and are identified by their application commit. Entries describe source
 contents, not proof of deployment; see [deployment history](DEPLOYMENTS.md) for verified releases.
 
+## Build 2 — Reverse search by bin number
+
+Date: 2026-12-03
+
+- Enter a bin number to display every matching component and its stock quantity using existing storage locations.
+- List open slots in rack A and automatically format bin codes such as A-1A.2 in the lookup and component form.
+- Open component details with a scrollable photo gallery and an editable use case example.
+- Browse inventory categories and item counts from the desktop sidebar.
+
 ## Build 1 — Build identification and documentation refresh
 
 Date: 2026-11-11

@@ -109,7 +109,7 @@ test('background UI refresh preserves selected filters and unsaved form fields',
             {types: 2, units: 8, low_stock: 1, categories: ['New category'], locations: ['New bin']}})
     });
     vm.runInContext(fs.readFileSync('static/photos.js','utf8'),context);
-    vm.runInContext(inline + '\nrender=()=>{};toast=message=>{throw Error(message)};', context);
+    vm.runInContext(inline + '\nrender=()=>{};renderOpenBins=()=>{};renderCategoryNavigation=()=>{};toast=message=>{throw Error(message)};', context);
     await context.refreshInventory();
     assert.equal(nodes.categoryFilter.value, 'Old category');
     assert.equal(nodes.locationFilter.value, 'Old bin');

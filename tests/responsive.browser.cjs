@@ -12,9 +12,10 @@ const component = {id:'fixture', inventory_number:'INV-000001', name:'Component'
     location:'Storage'.repeat(16), quantity:1, min_quantity:1, image:'', image_back:''};
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR4nGMImXCCJMQwqmFUw/DVAAAVcawQr3EqRwAAAABJRU5ErkJggg==','base64');
 
-async function fixtureServer() {
+async function fixtureServer(onEvents) {
     const server = http.createServer(async (request,response) => {
         const pathname = new URL(request.url,'http://localhost').pathname;
+        if (pathname === '/api/events' && onEvents) return onEvents(response);
         const file = pathname === '/' ? path.join(root,'index.html') : pathname === '/release-notes' ? path.join(root,'release-notes.html') : path.resolve(root,'.' + pathname.replace(/^\/static/,''));
         if (!file.startsWith(root + path.sep)) { response.writeHead(404).end();return; }
         try {
@@ -242,22 +243,39 @@ for (const [name,engine] of Object.entries({chromium,webkit})) {
         }
     });
 
-    test(name + ': broad typo-tolerant search and reciprocal similarity links', async () => {
-        const fixture=await fixtureServer();let browser;
+    test(name + ': broad typo-tolerant search, bin lookup and reciprocal similarity links', async () => {
+        const subscribers = new Set();
+        const fixture = await fixtureServer(response => {
+            response.writeHead(200, {'content-type':'text/event-stream', 'cache-control':'no-store'});
+            response.write('retry: 3000\n\n');
+            subscribers.add(response);
+            response.on('close', () => subscribers.delete(response));
+        });
+        let browser;
         try{
             browser=await engine.launch({headless:true});
-            const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+            const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+            const page=await context.newPage();
             const records=[
-                {...component,id:'one',inventory_number:'INV-000001',name:'Light Detector',category:'Sensor Module',model:'LD-1',notes:'Photoresistor module',vendor:'Amazon',location:'A'},
-                {...component,id:'two',inventory_number:'INV-000002',name:'Optical Detector',category:'Photo Sensor',model:'OD-2',notes:'Photodiode sensor',vendor:'Mouser',location:'B'},
-                {...component,id:'three',inventory_number:'INV-000003',name:'Voltage Regulator',category:'Power',model:'VR-24',notes:'Switching power supply',vendor:'Digi-Key',location:'C'}];
+                {...component,id:'one',inventory_number:'INV-000001',name:'Light Detector',category:'Sensor Module',model:'LD-1',notes:'Photoresistor module',vendor:'Amazon',location:'Drawer A / Bin 03',
+                    image:'/uploads/front.png', image_back:'/uploads/back.png', use_case:'Measure ambient light for an automatic night light.'},
+                {...component,id:'two',inventory_number:'INV-000002',name:'Optical Detector',category:'Photo Sensor',model:'OD-2',notes:'Photodiode sensor',vendor:'Mouser',location:'Bin 03'},
+                {...component,id:'three',inventory_number:'INV-000003',name:'Voltage Regulator',category:'Power',model:'VR-24',notes:'Switching power supply',vendor:'Digi-Key',location:'Drawer A / Bin a-1a.1'}];
             const links={one:[{id:'two',name:records[1].name,inventory_number:'INV-000002'}],
                 two:[{id:'one',name:records[0].name,inventory_number:'INV-000001'}],three:[]};
-            await page.route('**/api/**',route=>{
-                const endpoint=new URL(route.request().url()).pathname;
-                if(endpoint==='/api/events')return route.fulfill({contentType:'text/event-stream',body:'retry: 3000\n\n'});
+            await page.route('**/uploads/**',route=>route.fulfill({contentType:'image/png',body:png}));
+            await context.route(url=>url.pathname.startsWith('/api/')&&url.pathname!=='/api/events',route=>{
+                const request=route.request();
+                const endpoint=new URL(request.url()).pathname;
+                if(endpoint==='/api/components/three'&&request.method()==='PUT'){
+                    const update=request.postDataJSON();
+                    assert.equal(update.location,'A-1A.2');
+                    records[2]={...records[2],...update};
+                    for(const response of subscribers) response.write('event: inventory\ndata: {}\n\n');
+                    return route.fulfill({json:records[2]});
+                }
                 return route.fulfill({json:endpoint==='/api/components'?records:endpoint==='/api/components/relationships'?links:
-                    {types:3,units:3,low_stock:3,categories:['Sensor Module','Photo Sensor','Power'],locations:['A','B','C']}});
+                    {types:3,units:3,low_stock:3,categories:['Sensor Module','Photo Sensor','Power'],locations:records.map(record=>record.location)}});
             });
             await page.goto(fixture.url);await page.locator('.component').nth(2).waitFor();
             assert.equal(await page.locator('.similarity-links').count(),2);
@@ -277,12 +295,71 @@ for (const [name,engine] of Object.entries({chromium,webkit})) {
                 assert.equal(await page.locator('.component').count(),count,query);
                 await assertFits(page);
             }
+            await page.locator('#search').fill('');
+            const binSearch=page.getByRole('searchbox',{name:'Find by bin number'});
+            await binSearch.fill('03');
+            assert.deepEqual(await page.locator('.component .name').allTextContents(),['Light Detector','Optical Detector']);
+            await page.locator('#categoryFilter').selectOption('Photo Sensor');
+            assert.deepEqual(await page.locator('.component .name').allTextContents(),['Optical Detector']);
+            await page.locator('#categoryFilter').selectOption('');
+            await binSearch.fill('a1a1');
+            assert.equal(await binSearch.inputValue(),'A-1A.1');
+            assert.deepEqual(await page.locator('.component .name').allTextContents(),['Voltage Regulator']);
+            await binSearch.fill('99');
+            assert.equal(await page.locator('.component').count(),0);
+            await binSearch.fill('');
+            assert.equal(await page.locator('.component').count(),3);
+            await page.getByText('Open bins (49)',{exact:true}).click();
+            const openSlots=page.locator('#openBinList li');
+            assert.equal(await openSlots.count(),49);
+            assert.equal(await openSlots.first().innerText(),'A-1A.2');
+            assert.equal(await openSlots.last().innerText(),'A-5E.2');
+            const observer=await context.newPage();
+            await observer.goto(fixture.url);
+            await observer.getByText('Open bins (49)',{exact:true}).click();
+            await observer.getByText('Live updates connected',{exact:true}).waitFor();
+            await observer.locator('#openBinList li').filter({hasText:/^A-1A\.2$/}).waitFor();
+            await page.bringToFront();
+            await page.getByRole('button',{name:'Voltage Regulator',exact:true}).click();
+            await page.getByRole('dialog',{name:'Voltage Regulator'}).getByRole('button',{name:'Edit component'}).click();
+            const location=page.getByLabel('Storage location');
+            await location.fill('a1a2');
+            assert.equal(await location.inputValue(),'A-1A.2');
+            await page.getByRole('button',{name:'Save component',exact:true}).click();
+            await openSlots.filter({hasText:/^A-1A\.1$/}).waitFor();
+            assert.equal(await openSlots.count(),49);
+            assert.equal(await openSlots.first().innerText(),'A-1A.1');
+            assert.equal(await openSlots.filter({hasText:/^A-1A\.2$/}).count(),0);
+            const observerSlots=observer.locator('#openBinList li');
+            await observerSlots.filter({hasText:/^A-1A\.1$/}).waitFor();
+            assert.equal(await observerSlots.filter({hasText:/^A-1A\.2$/}).count(),0);
+            await observer.close();
+            await assertFits(page);
+            await page.getByRole('button',{name:'Light Detector',exact:true}).click();
+            const detail = page.getByRole('dialog',{name:'Light Detector'});
+            await detail.waitFor();
+            assert.equal(await detail.locator('.detail-photos img').count(),2);
+            assert.equal(await detail.getByText(records[0].use_case,{exact:true}).count(),1);
+            await detail.getByRole('button',{name:'Back',exact:true}).click();
+            await page.waitForFunction(() => document.querySelector('.detail-photos').scrollLeft > 0);
+            await detail.getByRole('button',{name:'Edit component',exact:true}).click();
+            assert.equal(await page.getByLabel('Use case / example').inputValue(),records[0].use_case);
+            await page.getByRole('button',{name:'Cancel',exact:true}).click();
+            await page.setViewportSize({width:1024,height:768});
+            const categories=page.getByRole('navigation',{name:'Inventory categories'});
+            const sensor=categories.getByRole('button',{name:'Photo Sensor 1'});
+            await sensor.click();
+            assert.equal(await sensor.getAttribute('aria-pressed'),'true');
+            assert.deepEqual(await page.locator('.component .name').allTextContents(),['Optical Detector']);
+            await page.getByRole('link',{name:/All inventory/}).click();
+            assert.equal(await page.locator('.component').count(),3);
             await page.goto(fixture.url+'/#component=two');
             await page.locator('#overlay').waitFor({state:'visible'});
             assert.equal(await page.locator('#inventoryNumber').innerText(),'INV-000002');
             await assertFits(page,true);
         }finally{
             if(browser)await browser.close();
+            for(const response of subscribers) response.end();
             await new Promise(resolve=>fixture.server.close(resolve));
         }
     });

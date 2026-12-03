@@ -1,8 +1,9 @@
 const COMPONENT_TEXT_LIMITS = {name: 180, category: 80, manufacturer: 120, model: 120,
-    location: 120, project: 120, vendor: 120, datasheet: 1000, notes: 5000};
+    location: 120, project: 120, vendor: 120, datasheet: 1000, notes: 5000, use_case: 5000};
 const COMPONENT_LABELS = {name: 'Component name', category: 'Category', manufacturer: 'Manufacturer',
     model: 'Model / part number', location: 'Storage location', project: 'Project', vendor: 'Vendor',
-    datasheet: 'Datasheet URL', notes: 'Notes', quantity: 'Quantity', min_quantity: 'Low-stock threshold', price: 'Unit price'};
+    datasheet: 'Datasheet URL', notes: 'Notes', use_case: 'Use case / example',
+    quantity: 'Quantity', min_quantity: 'Low-stock threshold', price: 'Unit price'};
 
 function categoryKey(value) {
     return String(value||'').normalize('NFKC').toLowerCase().replace(/\s*([/&])\s*/g,' $1 ').replace(/\s+/g,' ').trim();

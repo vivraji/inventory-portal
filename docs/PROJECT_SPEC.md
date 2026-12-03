@@ -8,8 +8,8 @@ existing inventory, photographs and local configuration throughout development.
 
 The latest verified deployed application is `721e296` (PR #9). It includes the
 inventory, synchronization, photos, search, comparison and AI similarity-review
-features below. **Build 1 is implemented in the current branch but not deployed:**
-it adds build identification, portal release notes and consolidated documentation.
+features below. **Build 2 is prepared in the current branch:** it adds bin lookup
+and includes Build 1's build identification and portal release notes.
 [Release notes](RELEASE_NOTES.md) describe source changes;
 [deployment history](DEPLOYMENTS.md) records verified runtime updates.
 
@@ -41,7 +41,8 @@ modification timestamps. Never replace/recreate the live database to migrate.
   backfills existing entries in creation order, allocates numbers in save
   transactions and retains ledger entries after deletion so numbers are not reused.
 - CRUD fields: name, category, manufacturer, model, quantity, minimum quantity,
-  location, project, vendor, unit price, datasheet URL, notes and front/back references.
+  location, project, vendor, unit price, datasheet URL, notes, use case examples
+  and front/back references.
   Creation/modification timestamps and UUIDs are preserved through migrations.
 - New-record quantity and minimum quantity default to 1. Positive minimums alert
   at or below the threshold; explicit zero disables alerts. Existing minimums and
@@ -57,6 +58,18 @@ modification timestamps. Never replace/recreate the live database to migrate.
 - Category/storage filters still constrain search. Search never calls AI or reads
   photo pixels. CSV exports metadata, inventory numbers and image references, not
   photo bytes or complete review history.
+- The inventory's bin lookup matches the full storage location or the last
+  slash-separated label, ignoring case and an optional `Bin ` prefix on the
+  label. Leading zeros are significant. The lookup composes with the existing filters.
+- Bin lookup and component location entry format recognized compact codes as
+  `A-1A.2`. A parent bin lookup includes its two slots. The open-bin list derives
+  the 50 slots for rack A, columns 1–5, rows A–E, from current slot assignments.
+  A record at zero stock still occupies its assigned slot. Locations outside
+  that set remain free text. A parent location without a slot suffix flags the
+  bin when an otherwise unassigned slot could be occupied.
+- Inventory cards open read-only details with a scrollable front/back photo
+  gallery and an explicit Edit button. The optional use case field is searchable.
+  The desktop category navigation shares the inventory category filter.
 - Full-record updates remain last-write-wins; there is no optimistic edit locking.
   Projects and storage are free text, not BOM/bin entities.
 

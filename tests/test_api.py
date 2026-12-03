@@ -87,6 +87,18 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.client.delete(path).status_code, 404)
         self.assertEqual(self.client.put(path, json={'name': 'Gone'}).status_code, 404)
 
+    def test_component_use_case_is_searchable_and_preserved_by_older_edits(self):
+        example = 'Detect when a drawer opens'
+        created = self.create(use_case=example)
+        path = '/api/components/' + created['id']
+        self.assertEqual(created['use_case'], example)
+        self.assertEqual(self.client.get('/api/components', params={'q': 'drawer opens'}).json(), [created])
+        updated = self.client.put(path, json={'name': created['name'], 'quantity': 3}).json()
+        self.assertEqual(updated['use_case'], example)
+        self.assertEqual(self.client.put(path, json={'name': created['name'], 'use_case': 'x' * 5001}).status_code, 422)
+        cleared = self.client.put(path, json={'name': created['name'], 'use_case': ''}).json()
+        self.assertEqual(cleared['use_case'], '')
+
     def test_invalid_records_are_rejected_without_mutating_inventory(self):
         existing = self.create()
         for fields in [{'name': ''}, {'name': 'x' * 181}, {'quantity': -1},

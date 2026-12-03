@@ -173,8 +173,10 @@ with db() as con:
     ''')
     con.execute('BEGIN IMMEDIATE')
     # Additive, repeatable migration: existing image references and records survive.
-    if 'image_back' not in {row['name'] for row in con.execute('PRAGMA table_info(components)')}:
-        con.execute("ALTER TABLE components ADD COLUMN image_back TEXT NOT NULL DEFAULT ''")
+    columns = {row['name'] for row in con.execute('PRAGMA table_info(components)')}
+    for field in ('image_back', 'use_case'):
+        if field not in columns:
+            con.execute(f"ALTER TABLE components ADD COLUMN {field} TEXT NOT NULL DEFAULT ''")
     # Keep this ledger after deletion so inventory numbers are never reused.
     con.execute('CREATE TABLE IF NOT EXISTS inventory_numbers ('
                 'number INTEGER PRIMARY KEY AUTOINCREMENT, component_id TEXT NOT NULL UNIQUE)')
@@ -217,6 +219,7 @@ class Component(BaseModel):
     notes: str = Field(default='', max_length=5000)
     image: str = Field(default='', max_length=300)
     image_back: str = Field(default='', max_length=300)
+    use_case: str = Field(default='', max_length=5000)
 
     @field_validator('category', mode='before')
     @classmethod
@@ -498,8 +501,8 @@ def update_component(ident: str, component: Component, allow_similar: bool = Fal
         # Ordinary stock/location edits need no repeated duplicate confirmation.
         if any(values[field] != old[field] for field in ['name','model','manufacturer','category']):
             warn_if_similar(con, values, allow_similar, ident)
-        # Preserve stored photo and threshold settings when older clients omit them.
-        for field in ['image_back', 'min_quantity']:
+        # Preserve fields that older clients may omit.
+        for field in ['image_back', 'min_quantity', 'use_case']:
             if field not in component.model_fields_set:
                 values[field] = old[field]
         con.execute('UPDATE components SET ' + ','.join(f'{k}=?' for k in FIELDS) + ',updated_at=? WHERE id=?', [values[k] for k in FIELDS] + [now(),ident])

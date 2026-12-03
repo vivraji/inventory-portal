@@ -1,5 +1,17 @@
 [
   {
+    "build_number": 2,
+    "date": "2026-12-03",
+    "title": "Reverse search by bin number",
+    "commit": null,
+    "changes": [
+      "Enter a bin number to display every matching component and its stock quantity using existing storage locations.",
+      "List open slots in rack A and automatically format bin codes such as A-1A.2 in the lookup and component form.",
+      "Open component details with a scrollable photo gallery and an editable use case example.",
+      "Browse inventory categories and item counts from the desktop sidebar."
+    ]
+  },
+  {
     "build_number": 1,
     "date": "2026-11-11",
     "title": "Build identification and documentation refresh",
