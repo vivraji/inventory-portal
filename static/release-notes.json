@@ -1,5 +1,16 @@
 [
   {
+    "build_number": 3,
+    "date": "2026-12-03",
+    "title": "Full-size photo viewing and read-only details",
+    "commit": null,
+    "changes": [
+      "Open saved photos in a full-size viewer with fit-to-screen and original-size controls.",
+      "Open linked components in read-only details and require Edit component to change a saved record.",
+      "Separate photo previews from upload controls and show the use case example near the top of component details."
+    ]
+  },
+  {
     "build_number": 2,
     "date": "2026-12-03",
     "title": "Reverse search by bin number",

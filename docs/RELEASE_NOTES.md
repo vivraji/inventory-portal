@@ -7,6 +7,14 @@ Build 1 starts explicit application build numbering. Earlier releases had no dis
 build number and are identified by their application commit. Entries describe source
 contents, not proof of deployment; see [deployment history](DEPLOYMENTS.md) for verified releases.
 
+## Build 3 — Full-size photo viewing and read-only details
+
+Date: 2026-12-03
+
+- Open saved photos in a full-size viewer with fit-to-screen and original-size controls.
+- Open linked components in read-only details and require Edit component to change a saved record.
+- Separate photo previews from upload controls and show the use case example near the top of component details.
+
 ## Build 2 — Reverse search by bin number
 
 Date: 2026-12-03

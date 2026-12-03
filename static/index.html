@@ -1,10 +1,10 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#101827"><title>Inventory Portal</title><link rel="stylesheet" href="/static/styles.css?v=4"></head><body><div class="shell"><aside class="sidebar"><div class="brand"><span class="logo">▦</span> Inventory Portal</div><a class="nav" href="#" onclick="selectInventoryCategory('');return false">▤ &nbsp; All inventory</a><nav id="categoryNav" class="category-nav" aria-label="Inventory categories"></nav><a class="nav" href="#" onclick="showLocations();return false">▦ &nbsp; Open bins</a><a class="nav" href="#" onclick="openAIReview();return false">✧ &nbsp; AI similarity review</a><a class="nav" href="/api/export.csv">⇩ &nbsp; Export CSV</a><div class="sidefoot">LOCAL-FIRST ELECTRONICS CATALOG<br>Built for your workbench</div></aside><main class="main"><div class="top"><div><div class="eyebrow">Your electronics workspace</div><h1>Component inventory</h1><p>Everything you own, organized and ready for your next build.</p></div><div class="actions"><button class="btn" id="openReviewButton" onclick="openAIReview()">✧ AI review</button><button class="btn" id="compareSelected" disabled onclick="compareSelectedComponents()">Compare selected (0/2)</button><button class="btn" onclick="downloadCSV()">↓ Export CSV</button><button class="btn primary" onclick="openForm()">＋ Add component</button></div></div><div class="stats"><div class="stat"><div class="label">Component types</div><strong id="types">0</strong><small>Unique entries</small></div><div class="stat"><div class="label">Total units</div><strong id="units">0</strong><small>Across all locations</small></div><div class="stat"><div class="label">Low stock</div><strong id="low">0</strong><small>Below your threshold</small></div></div><div id="syncStatus" role="status" class="count">Connecting to live updates…</div><div class="toolbar"><input id="search" class="field search" placeholder="⌕  Search all metadata (typos OK)…" oninput="render()"><input id="binSearch" type="search" class="field" aria-label="Find by bin number" placeholder="Bin number (e.g. A-1A.2)" maxlength="120" autocapitalize="characters" spellcheck="false" oninput="formatBinInput(this);render()"><select id="categoryFilter" class="field" onchange="render()"><option value="">All categories</option></select><select id="locationFilter" class="field" onchange="render()"><option value="">All locations</option></select></div><details id="openBins" class="panel open-bins"><summary id="openBinsSummary">Open bins</summary><p id="openBinsStatus" class="count">Loading storage locations…</p><ul id="openBinList"></ul></details><section class="panel"><div class="panelhead"><h2>My components</h2><span class="count" id="count"></span></div><div id="cards" class="cards"></div></section><footer class="portal-footer"><a id="buildInfo" href="/release-notes">Build information · Release notes</a></footer></main></div>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#101827"><title>Inventory Portal</title><link rel="stylesheet" href="/static/styles.css?v=5"></head><body><div class="shell"><aside class="sidebar"><div class="brand"><span class="logo">▦</span> Inventory Portal</div><a class="nav" href="#" onclick="selectInventoryCategory('');return false">▤ &nbsp; All inventory</a><nav id="categoryNav" class="category-nav" aria-label="Inventory categories"></nav><a class="nav" href="#" onclick="showLocations();return false">▦ &nbsp; Open bins</a><a class="nav" href="#" onclick="openAIReview();return false">✧ &nbsp; AI similarity review</a><a class="nav" href="/api/export.csv">⇩ &nbsp; Export CSV</a><div class="sidefoot">LOCAL-FIRST ELECTRONICS CATALOG<br>Built for your workbench</div></aside><main class="main"><div class="top"><div><div class="eyebrow">Your electronics workspace</div><h1>Component inventory</h1><p>Everything you own, organized and ready for your next build.</p></div><div class="actions"><button class="btn" id="openReviewButton" onclick="openAIReview()">✧ AI review</button><button class="btn" id="compareSelected" disabled onclick="compareSelectedComponents()">Compare selected (0/2)</button><button class="btn" onclick="downloadCSV()">↓ Export CSV</button><button class="btn primary" onclick="openForm()">＋ Add component</button></div></div><div class="stats"><div class="stat"><div class="label">Component types</div><strong id="types">0</strong><small>Unique entries</small></div><div class="stat"><div class="label">Total units</div><strong id="units">0</strong><small>Across all locations</small></div><div class="stat"><div class="label">Low stock</div><strong id="low">0</strong><small>Below your threshold</small></div></div><div id="syncStatus" role="status" class="count">Connecting to live updates…</div><div class="toolbar"><input id="search" class="field search" placeholder="⌕  Search all metadata (typos OK)…" oninput="render()"><input id="binSearch" type="search" class="field" aria-label="Find by bin number" placeholder="Bin number (e.g. A-1A.2)" maxlength="120" autocapitalize="characters" spellcheck="false" oninput="formatBinInput(this);render()"><select id="categoryFilter" class="field" onchange="render()"><option value="">All categories</option></select><select id="locationFilter" class="field" onchange="render()"><option value="">All locations</option></select></div><details id="openBins" class="panel open-bins"><summary id="openBinsSummary">Open bins</summary><p id="openBinsStatus" class="count">Loading storage locations…</p><ul id="openBinList"></ul></details><section class="panel"><div class="panelhead"><h2>My components</h2><span class="count" id="count"></span></div><div id="cards" class="cards"></div></section><footer class="portal-footer"><a id="buildInfo" href="/release-notes">Build information · Release notes</a></footer></main></div>
 <div id="overlay" class="overlay" onclick="if(event.target===this)closeForm()"><div class="modal"><div class="modalhead"><h2 id="formTitle">Add component</h2><button class="btn" onclick="closeForm()">✕</button></div><div id="inventoryNumber" class="count"></div><div class="notice">📷 Add a photo to keep a visual record. AI identification uses Claude first and OpenAI as backup; API keys are required.</div><form id="form" onsubmit="save(event)"><div class="upload">
 <strong>Catalog photos (maximum 2)</strong>
 <p>Keep a front and back view. JPG, PNG, WebP or HEIC; 10 MB per photo.</p>
 <div class="formgrid">
-<label>Front<input id="photo" type="file" accept="image/jpeg,image/png,image/webp,image/heic" onchange="catalogPhotoChanged(0,this)"><img id="preview" class="preview" alt="Front photo preview"><button type="button" class="btn" onclick="photoEditor.clearSlot(0)">Clear front</button></label>
-<label>Back<input id="photoBack" type="file" accept="image/jpeg,image/png,image/webp,image/heic" onchange="catalogPhotoChanged(1,this)"><img id="previewBack" class="preview" alt="Back photo preview"><button type="button" class="btn" onclick="photoEditor.clearSlot(1)">Clear back</button></label>
+<div><label for="photo">Front photo</label><input id="photo" type="file" accept="image/jpeg,image/png,image/webp,image/heic" onchange="catalogPhotoChanged(0,this)"><button type="button" class="photo-view-button edit-preview" aria-label="View front photo" hidden onclick="viewComponentPhoto(this.firstElementChild)"><img id="preview" class="preview" alt="Front photo preview"></button><button type="button" class="btn" onclick="photoEditor.clearSlot(0)">Clear front</button></div>
+<div><label for="photoBack">Back photo</label><input id="photoBack" type="file" accept="image/jpeg,image/png,image/webp,image/heic" onchange="catalogPhotoChanged(1,this)"><button type="button" class="photo-view-button edit-preview" aria-label="View back photo" hidden onclick="viewComponentPhoto(this.firstElementChild)"><img id="previewBack" class="preview" alt="Back photo preview"></button><button type="button" class="btn" onclick="photoEditor.clearSlot(1)">Clear back</button></div>
 </div>
 <label for="aiPhotos">Additional photos for AI identification</label>
 <input id="aiPhotos" type="file" multiple accept="image/jpeg,image/png,image/webp" onchange="addAIPhotos(this)">
@@ -17,15 +17,21 @@
     <div class="modalhead"><h2 id="detailTitle"></h2><button type="button" class="btn" aria-label="Close details" autofocus onclick="this.closest('dialog').close()">✕</button></div>
     <div class="inventory-number"></div>
     <button type="button" class="btn edit-details">Edit component</button>
+    <section class="detail-example" aria-labelledby="detailExampleTitle"><h3 id="detailExampleTitle">Use case / example</h3><p id="detailExample"></p></section>
     <div class="photo-controls actions" hidden></div>
     <div class="detail-photos" role="region" aria-label="Component photos" tabindex="0" hidden></div>
     <p class="no-detail-photos count">No photos saved.</p>
     <dl class="detail-fields"></dl>
 </dialog>
+<dialog id="photoViewer" class="modal detail-dialog photo-viewer" aria-labelledby="photoViewerTitle">
+    <div class="modalhead"><h2 id="photoViewerTitle">Photo</h2><button type="button" class="btn" aria-label="Close photo" autofocus onclick="this.closest('dialog').close()">✕</button></div>
+    <button type="button" class="btn" id="photoOriginalSize" aria-pressed="false">Original size</button>
+    <div class="photo-viewer-scroll" tabindex="0" role="region" aria-label="Full-size photo"><img alt=""></div>
+</dialog>
 <script src="/static/viewport.js"></script>
 <script src="/static/build.js"></script>
 <script src="/static/compare.js?v=2"></script>
-<script src="/static/details.js"></script>
+<script src="/static/details.js?v=2"></script>
 <script src="/static/reviews.js"></script>
 <script src="/static/search.js?v=4"></script>
 <script src="/static/sync.js"></script>
@@ -55,7 +61,12 @@ function catalogPhotoChanged(index,input){try{if(input.files[0])photoEditor.setS
 function addAIPhotos(input){try{photoEditor.addReferences(input.files)}catch(e){toast(e.message)}finally{input.value=''}}
 function renderPhotos(){
     formVersion++;
-    photoEditor.slots().forEach((slot,i)=>{const el=$(i?'previewBack':'preview');el.style.display=slot.preview?'block':'none';if(slot.preview)el.src=slot.preview;else el.removeAttribute('src')});
+    photoEditor.slots().forEach((slot,i)=>{
+        const image=$(i?'previewBack':'preview');
+        image.parentElement.hidden=!slot.preview;
+        if(slot.preview)image.src=slot.preview;
+        else image.removeAttribute('src');
+    });
     const list=$('aiPhotoList');list.replaceChildren();
     photoEditor.references().forEach((ref,i)=>{
         const row=document.createElement('div');row.className='actions';
@@ -81,8 +92,9 @@ function showSaveError(message){$('saveError').textContent=message;$('saveError'
 function openLinkedComponent(id){
     id ||= new URLSearchParams(window.location.hash.slice(1)).get('component');
     if(!id)return;
-    if(!components.some(c=>c.id===id)){toast('This component is no longer available.');return}
-    openForm(id);
+    const component=components.find(record=>record.id===id);
+    if(!component){toast('This component is no longer available.');return}
+    showComponentDetails(component);
 }
 function similarityLinks(component,peers){
     const details=document.createElement('details');details.className='similarity-links';details.open=openSimilarIds.has(component.id);details.ontoggle=()=>{if(!details.isConnected)return;if(details.open)openSimilarIds.add(component.id);else openSimilarIds.delete(component.id)};details.onclick=event=>event.stopPropagation();
@@ -191,7 +203,7 @@ function showLocations() {
     $('openBinsSummary').focus();
     $('openBins').scrollIntoView({block:'nearest'});
 }
-window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('componentDetails').open){if($('reviewOverlay')?.classList.contains('open'))closeAIReview();else if($('comparisonOverlay').classList.contains('open'))closeComparison();else closeForm()}});
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('componentDetails').open&&!$('photoViewer').open){if($('reviewOverlay')?.classList.contains('open'))closeAIReview();else if($('comparisonOverlay').classList.contains('open'))closeComparison();else closeForm()}});
 window.addEventListener('hashchange',()=>openLinkedComponent());
 const photoEditor=createPhotoEditor(renderPhotos);
 const inventorySync=createInventorySync(refreshInventory, state=>{$('syncStatus').textContent=state});

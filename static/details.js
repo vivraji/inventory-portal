@@ -1,7 +1,28 @@
+function viewComponentPhoto(source) {
+    const viewer = document.getElementById('photoViewer');
+    const image = viewer.querySelector('img');
+    const scrollArea = viewer.querySelector('.photo-viewer-scroll');
+    const zoom = viewer.querySelector('#photoOriginalSize');
+    image.src = source.src;
+    image.alt = source.alt;
+    viewer.querySelector('h2').textContent = source.alt;
+    scrollArea.classList.remove('original-size');
+    zoom.setAttribute('aria-pressed', 'false');
+    zoom.textContent = 'Original size';
+    zoom.onclick = () => {
+        const enlarged = scrollArea.classList.toggle('original-size');
+        zoom.setAttribute('aria-pressed', String(enlarged));
+        zoom.textContent = enlarged ? 'Fit to screen' : 'Original size';
+    };
+    viewer.showModal();
+    scrollArea.scrollTo(0, 0);
+}
+
 function showComponentDetails(component) {
     const dialog = document.getElementById('componentDetails');
     dialog.querySelector('h2').textContent = component.name;
     dialog.querySelector('.inventory-number').textContent = component.inventory_number || '';
+    dialog.querySelector('#detailExample').textContent = component.use_case?.trim() || 'No example has been added yet.';
 
     const gallery = dialog.querySelector('.detail-photos');
     const controls = dialog.querySelector('.photo-controls');
@@ -15,9 +36,15 @@ function showComponentDetails(component) {
         const image = document.createElement('img');
         image.src = source;
         image.alt = component.name + ' — ' + label.toLowerCase();
-        const caption = document.createElement('figcaption');
-        caption.textContent = label;
-        figure.append(image, caption);
+        const caption = document.createElement('span');
+        caption.textContent = label + ' · View full size';
+        const view = document.createElement('button');
+        view.type = 'button';
+        view.className = 'photo-view-button';
+        view.setAttribute('aria-label', 'View ' + label.toLowerCase() + ' photo');
+        view.onclick = () => viewComponentPhoto(image);
+        view.append(image, caption);
+        figure.append(view);
         gallery.append(figure);
 
         const button = document.createElement('button');
@@ -34,6 +61,7 @@ function showComponentDetails(component) {
     const fields = dialog.querySelector('dl');
     fields.replaceChildren();
     for (const [key, label] of [...componentDetailFields, ['created_at', 'Added'], ['updated_at', 'Last updated']]) {
+        if (key === 'use_case') continue;
         const term = document.createElement('dt');
         term.textContent = label;
         const description = document.createElement('dd');

@@ -74,9 +74,11 @@ inventory is inserted. Never delete or reset this directory as a setup shortcut.
   To move a part, edit its storage location and save. Open bins updates in the
   current portal and on other connected devices. A slot opens after its last
   assigned component moves or is removed.
-- Select an inventory card to view its details and swipe or scroll between its
-  saved front and back photos. Choose **Edit component** to change details or
-  add a part-specific **Use case / example**.
+- Build 3 adds full-size photo viewing to component details. Tap a photo to
+  fit it to the screen, or choose **Original size** to inspect it at full
+  resolution. Cards and linked components open read-only. The
+  **Use case / example** appears near the top, and **Edit component** opens the
+  form to add an example, change details or replace a photo.
 - Browse categories and their item counts in the desktop sidebar. The category
   dropdown offers the same filtering on phone and desktop.
 - Categories use readable Title Case with spaces (`Sensor Module`), preserving

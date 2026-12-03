@@ -66,9 +66,12 @@ modification timestamps. Never replace/recreate the live database to migrate.
   A record at zero stock still occupies its assigned slot. Locations outside
   that set remain free text. A parent location without a slot suffix flags the
   bin when an otherwise unassigned slot could be occupied.
-- Inventory cards open read-only details with a scrollable front/back photo
-  gallery and an explicit Edit button. The optional use case field is searchable.
-  The desktop category navigation shares the inventory category filter.
+- Inventory cards and component links open read-only details with a scrollable
+  front/back photo gallery and an explicit Edit button. The full-size viewer
+  offers fit-to-screen and original-size views. File inputs are separate from
+  photo previews. The optional use case field is searchable and displayed near
+  the top of the detail view. The desktop category navigation shares the
+  inventory category filter.
 - Full-record updates remain last-write-wins; there is no optimistic edit locking.
   Projects and storage are free text, not BOM/bin entities.
 
