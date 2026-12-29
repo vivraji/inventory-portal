@@ -45,6 +45,18 @@ identity, observed evidence, original labels, reference photos and researched so
 
 ## Build 5 contracts
 
+Build 7 is prepared but not deployed. Its stricter matching policy treats known
+different functions as different, requires positive shared-function/family evidence
+for related findings, never promotes negative/uncertain reviewer verdicts, and caps
+confidence at the weakest reviewer. Failed/disputed comparisons cannot merge or
+appear as confirmed matches. Different and unresolved results have separate UI
+sections. Read-only projection applies current rules to old saved reviews while
+retaining their stored audit payloads. The merge endpoint applies the same policy
+again. `/api/intake/reviews/latest` recovers the last completed/merged review without
+an AI call; the UI restores completed drafts and blocks reuse of merged arrivals.
+Generic chip numbers/partial board names cannot anchor exact merges, and identity
+conflicts stay visible for human review rather than overwriting original evidence.
+
 - The new explicit intake action retains original photos and labels, identifies
   the draft, scans catalog identity metadata and visually reviews up to 16
   shortlisted candidates (four per batch). Default independent comparisons use
@@ -237,6 +249,7 @@ the number. Track approval/deployment evidence separately from source release no
 | GET | `/api/similarity-reviews/{review_id}/report` | Download review findings as HTML |
 | GET | `/api/build`, `/api/releases`, `/release-notes` | Packaged build and release history; deployed |
 | POST/GET | `/api/intake/reviews`, `/api/intake/reviews/{id}` | Build 5 explicit visual intake and saved status |
+| GET | `/api/intake/reviews/latest` | Prepared Build 7: recover latest saved comparison without AI calls |
 | POST | `/api/intake/reviews/{id}/merge-preview`, `/api/intake/reviews/{id}/merge` | Build 5 exact merge preview and atomic confirmation |
 | GET | `/api/components/{id}/merge-history` | Build 5 retained arrivals and original snapshots |
 | POST | `/api/use-case-research` | Build 5 cited research preview; no inventory mutation |

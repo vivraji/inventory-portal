@@ -157,5 +157,73 @@ class IntakeTests(unittest.TestCase):
         self.assertEqual(response.status_code,200,response.text)
         self.assertEqual(json.loads(response.json()['catalog_data']),json.loads(self.saved['catalog_data']))
 
+    def test_lidar_display_is_excluded_before_paid_visual_comparison(self):
+        self.client.put('/api/components/'+self.saved['id'],params={'allow_similar':True},json={**self.saved,
+            'name':'TFT LCD display module ST7735','model':'DISPLAY-A','catalog_data':json.dumps({'identity':{'chip':'ST7789','function':'color LCD display','interfaces':'SPI'}})})
+        self.identity={'function':'LiDAR distance sensing','form_factor':'cylindrical rotating head','interfaces':'5-wire cable'}
+        original=self.fake_ai
+        async def identify(system,prompt,model,images=(),audit=None):
+            if model is self.module.intel.IntakeIdentification:
+                return self.module.intel.IntakeIdentification(name='Robot vacuum LiDAR assembly',identity=self.module.intel.Identity(**self.identity),candidates=[]),'claude'
+            return await original(system,prompt,model,images,audit)
+        self.mock_ai.side_effect=identify
+        review,_=self.review(name='Robot vacuum LiDAR assembly',model='',manufacturer='',notes='')
+        self.assertEqual(review['matches'],[]);self.assertEqual(review['visually_reviewed'],0)
+        self.assertEqual(self.mock_ai.await_count,1);self.assertEqual(self.current()['quantity'],3)
+
+    def test_saved_bad_verdict_is_corrected_read_only_and_cannot_merge(self):
+        self.client.put('/api/components/'+self.saved['id'],params={'allow_similar':True},json={**self.saved,'name':'TFT LCD display ST7735','model':'DISPLAY-A',
+            'catalog_data':json.dumps({'identity':{'chip':'ST7789','function':'color LCD display','interfaces':'SPI'}})})
+        target=self.current();review_id=uuid.uuid4().hex
+        result={'draft':{'name':'Robot vacuum LiDAR assembly','model':'','quantity':1,'image':self.new_photo,
+            'catalog_data':json.dumps({'identity':{'function':'LiDAR distance sensor','interfaces':'five wires'}})},
+            'matches':[{'inventory_number':target['inventory_number'],'classification':'related','confidence':'high','reason':'Different components.',
+                'differences':[],'missing_evidence':[],'existing_identity':{},'can_merge':True,'component':target,
+                'provider_findings':[{'provider':'claude','status':'ok','classification':'different','confidence':'high','reason':'A distance sensor and a display are different.'},
+                                     {'provider':'openai','status':'error','error':'ValidationError'}]}],
+            'catalog_scanned':1,'visually_reviewed':1,'source_component_id':''}
+        encoded=json.dumps(result)
+        with self.module.db() as con:con.execute('INSERT INTO intake_reviews (id,created_at,status,request_json,result_json) VALUES (?,?,?,?,?)',(review_id,self.module.now(),'complete','{}',encoded))
+        count=self.mock_ai.await_count
+        view=self.client.get('/api/intake/reviews/'+review_id).json()
+        self.assertEqual(view['matches'],[]);self.assertEqual(view['rejected'][0]['classification'],'different')
+        self.assertEqual(view['rejected'][0]['confidence'],'unknown');self.assertFalse(view['rejected'][0]['can_merge'])
+        latest=self.client.get('/api/intake/reviews/latest').json();self.assertEqual(latest['review_id'],review_id)
+        self.assertEqual(latest['matches'],[]);self.assertEqual(self.mock_ai.await_count,count)
+        for action in ('merge-preview','merge'):
+            response=self.client.post('/api/intake/reviews/'+review_id+'/'+action,json={'target_id':target['id'],'incoming':result['draft'],'approved':True})
+            self.assertEqual(response.status_code,409,response.text)
+        with self.module.db() as con:self.assertEqual(con.execute('SELECT result_json FROM intake_reviews WHERE id=?',(review_id,)).fetchone()[0],encoded)
+        self.assertEqual(self.current(),target)
+
+    def test_failed_peer_cannot_be_upgraded_by_form_factor_rule(self):
+        self.client.put('/api/components/'+self.saved['id'],params={'allow_similar':True},json={**self.saved,'name':'ESP32-C3 DevKit','model':'C3-DEVKIT',
+            'catalog_data':json.dumps({'identity':{**self.identity,'board':'C3-DEVKIT','form_factor':'DevKit'}})})
+        intel=self.module.intel
+        async def reply(provider,system,prompt,model,images=(),**kwargs):
+            if provider=='openai':return {},intel.MatchFindings.model_validate({'private_input':'MUST-NOT-APPEAR-IN-DIAGNOSTICS'})
+            return {},intel.MatchFindings(matches=[intel.MatchFinding(inventory_number=self.saved['inventory_number'],classification='related',confidence='high',reason='Same C3 chip, different boards.')])
+        with patch.dict(self.module.os.environ,{'OPENAI_API_KEY':'test-only'}),patch.object(intel,'provider_request',new=AsyncMock(side_effect=reply)):
+            review,_=self.review()
+        self.assertEqual(review['matches'],[]);self.assertEqual(len(review['unresolved']),1)
+        finding=review['unresolved'][0]
+        self.assertEqual(finding['confidence'],'unknown');self.assertFalse(finding['can_merge']);self.assertFalse(finding['review_complete'])
+        failure=next(p for p in finding['provider_findings'] if p['provider']=='openai')
+        self.assertIn('invalid comparison response',failure['message']);self.assertEqual(failure['validation_fields'][0]['field'],'matches')
+        logs=(self.root/'data/logs/ai-identification.jsonl').read_text()
+        self.assertNotIn('MUST-NOT-APPEAR-IN-DIAGNOSTICS',logs);self.assertEqual(self.current()['quantity'],3)
+
+    def test_provider_different_verdict_is_not_promoted_to_related(self):
+        original=self.fake_ai
+        async def reply(system,prompt,model,images=(),audit=None):
+            value,provider=await original(system,prompt,model,images,audit)
+            if model is self.module.intel.MatchFindings:
+                for match in value.matches:match.classification='different'
+            return value,provider
+        self.mock_ai.side_effect=reply
+        review,_=self.review()
+        self.assertEqual(review['matches'],[]);self.assertEqual(review['rejected'][0]['classification'],'different')
+        self.assertFalse(review['rejected'][0]['can_merge']);self.assertEqual(self.current()['quantity'],3)
+
 
 if __name__=='__main__':unittest.main()

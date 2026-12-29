@@ -15,6 +15,7 @@ async function fixture(engine,classification='exact'){
  const identity={chip:'ESP32-C3',board:'ESP32-C3 Super Mini',form_factor:'Super Mini'};
  let saved={id:'old',inventory_number:'INV-000001',name:'ESP32-C3 Super Mini',category:'Microcontroller Boards',manufacturer:'Maker',model:'ESP32-C3 Super Mini',notes:'Original description.',quantity:3,min_quantity:1,location:'A-1A.1',image:'/uploads/old.png',image_back:'',use_case:'Owner-written use case.',catalog_data:JSON.stringify({identity,photos:['/uploads/old.png'],labels:[{text:'ORIGINAL LABEL',photo:'/uploads/old.png'}]})};
  let records=[saved],reviews={},upload=0,mergeCalls=0,researchCalls=0;
+ if(classification==='different')saved=records[0]={...saved,name:'TFT LCD display module',model:'DISPLAY-A',catalog_data:JSON.stringify({identity:{function:'color LCD display',interfaces:'SPI'}})};
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/uploads/**',route=>route.fulfill({contentType:'image/png',body:png}));
  await page.route('**/api/**',async route=>{
@@ -25,6 +26,8 @@ async function fixture(engine,classification='exact'){
   if(uri==='/api/build')return send({build_number:5});
   if(uri==='/api/stats')return send({types:records.length,units:records.reduce((s,c)=>s+c.quantity,0),low_stock:0,categories:['Microcontroller Boards'],locations:records.map(c=>c.location)});
   if(uri==='/api/components/relationships')return send({});
+  if(uri==='/api/intake/reviews/latest')return send(Object.values(reviews).at(-1)||{detail:'No saved review'},Object.keys(reviews).length?200:404);
+  if(uri.startsWith('/api/intake/reviews/')&&method==='GET')return send(reviews[uri.split('/').at(-1)]||{});
   if(uri==='/api/upload')return send({image:'/uploads/incoming-'+(++upload)+'.png'});
   if(uri==='/api/components/similar')return send({matches:[]});
   if(uri==='/api/components'&&method==='GET')return send(records);
@@ -33,8 +36,11 @@ async function fixture(engine,classification='exact'){
   }
   if(uri==='/api/intake/reviews'){
    const draft={...body.draft,name:'ESP32-C3 Super Mini',category:'Microcontroller Boards',manufacturer:'Maker',model:'ESP32-C3 Super Mini',notes:'Incoming description.'};
+   if(classification==='different'){draft.name='Robot vacuum LiDAR assembly';draft.category='Distance Sensors';draft.model=''}
    const metadata=JSON.parse(draft.catalog_data);metadata.identity=identity;metadata.labels=[{text:'NEW LABEL <img src=x onerror=window.pwn=1>',photo:body.photos[0],source:'ai_transcription'}];metadata.photos=body.photos;draft.catalog_data=JSON.stringify(metadata);
-   const review={review_id:body.review_id,status:'complete',draft,catalog_scanned:records.length,visually_reviewed:1,excluded:[],provider:'claude',confidence:'high',uncertainty:'',matches:[{classification,confidence:'high',can_merge:classification==='exact',reason:classification==='exact'?'Same board and visible labels.':'Same C3 chip, different form factor.',differences:classification==='exact'?[]:['Mini versus DevKit: keep quantities separate.'],missing_evidence:[],provider_findings:[],component:saved}]};reviews[body.review_id]=review;return send(review);
+   const incomplete=['different','uncertain'].includes(classification);
+   const finding={classification,confidence:incomplete?'unknown':'high',can_merge:classification==='exact',reason:classification==='exact'?'Same board and visible labels.':classification==='different'?'A LiDAR distance sensor and an LCD display have different functions.':classification==='uncertain'?'A reviewer failed; no relationship has been confirmed.':'Same C3 chip, different form factor.',differences:classification==='related'?['Mini versus DevKit: keep quantities separate.']:[],missing_evidence:[],provider_findings:incomplete?[{provider:'claude',status:'ok',classification:classification==='different'?'different':'related',confidence:'high',reason:'Photo review finding.'},{provider:'openai',status:'error',error:'ValidationError',message:'Invalid comparison response; review incomplete.'}]:[],component:saved};
+   const review={review_id:body.review_id,status:'complete',draft,catalog_scanned:records.length,visually_reviewed:1,excluded:[],provider:'claude',confidence:'high',uncertainty:'',findings:[finding],matches:incomplete?[]:[finding],rejected:classification==='different'?[finding]:[],unresolved:classification==='uncertain'?[finding]:[]};reviews[body.review_id]=review;return send(review);
   }
   if(uri.endsWith('/merge-preview')){
    const review=reviews[uri.split('/')[4]],merged={...saved,quantity:saved.quantity+body.incoming.quantity,notes:'Polished combined description.'};
@@ -42,7 +48,7 @@ async function fixture(engine,classification='exact'){
   }
   if(uri.endsWith('/merge')){
    mergeCalls++;assert.equal(body.approved,true);assert.equal(body.destination_confirmed,true);assert.equal(body.expected_target_fingerprint,'a'.repeat(64));
-   const before=saved.quantity;saved={...saved,quantity:before+body.incoming.quantity,notes:'Polished combined description.'};records=[saved];
+   const before=saved.quantity;saved={...saved,quantity:before+body.incoming.quantity,notes:'Polished combined description.'};records=[saved];reviews[uri.split('/')[4]].status='merged';
    return send({component:saved,receipt:{inventory_number:saved.inventory_number,before,added:body.incoming.quantity,after:saved.quantity,location:saved.location}});
   }
   if(uri==='/api/use-case-research'){
@@ -51,10 +57,39 @@ async function fixture(engine,classification='exact'){
   return send({});
  });
  return {page,browser,server,url:'http://127.0.0.1:'+server.address().port,errors,
-  stats:()=>({records,mergeCalls,researchCalls}),close:async()=>{await browser.close();await new Promise(r=>server.close(r))}};
+  stats:()=>({records,mergeCalls,researchCalls,reviewCalls:Object.keys(reviews).length}),close:async()=>{await browser.close();await new Promise(r=>server.close(r))}};
 }
 
 for(const [name,engine] of Object.entries({chromium,webkit})){
+ test(name+': excluded and incomplete comparisons never appear as confident similar items; saved draft recovers without AI',async()=>{
+  for(const classification of ['different','uncertain']){
+   const f=await fixture(engine,classification);try{
+    const {page}=f;await page.goto(f.url);await page.waitForFunction(()=>document.getElementById('types').textContent==='1');
+    await page.getByRole('button',{name:'＋ Add component'}).click();
+    await page.locator('#photo').setInputFiles({name:'front.png',mimeType:'image/png',buffer:png});
+    await page.locator('#intakeBtn').click();await page.locator('#intakeResults').waitFor();
+    assert.equal(await page.locator('#intakeResults .exact,#intakeResults .related').count(),0);
+    assert.equal(await page.getByRole('button',{name:/Preview merge/}).count(),0);
+    const text=await page.locator('#intakeResults').innerText();assert.match(text,/No confirmed exact or related match/);
+    if(classification==='different'){
+     assert.equal(await page.locator('.rejected-comparisons').evaluate(el=>el.open),false);
+     await page.locator('.rejected-comparisons > summary').click();
+     assert.match(await page.locator('.rejected-comparisons').innerText(),/LiDAR distance sensor and an LCD display have different functions/);
+     assert.match(await page.locator('.rejected-comparisons').innerText(),/Invalid comparison response/);
+    }else{
+     assert.match(text,/Unresolved comparisons · not confirmed matches/);
+     assert.match(text,/Confidence not established/);assert.match(text,/Invalid comparison response/);
+    }
+    const before=await page.locator('#form [name=name]').inputValue();
+    await page.evaluate(()=>closeForm());await page.getByRole('button',{name:'＋ Add component'}).click();
+    await page.getByRole('button',{name:'Recover last comparison · no AI charge'}).click();
+    await page.waitForFunction(()=>document.getElementById('intakeStatus').textContent.includes('Saved comparison recovered'));
+    assert.equal(await page.locator('#form [name=name]').inputValue(),before);
+    assert.equal(f.stats().reviewCalls,1);assert.equal(f.stats().mergeCalls,0);assert.equal(f.stats().records[0].quantity,3);
+    assert.deepEqual(f.errors,[]);
+   }finally{await f.close()}
+  }
+ });
  test(name+': exact intake previews labels, destination and quantity before merging',async()=>{
   const f=await fixture(engine);try{
    const {page}=f;await page.goto(f.url);await page.waitForFunction(()=>document.getElementById('types').textContent==='1');
@@ -67,6 +102,10 @@ for(const [name,engine] of Object.entries({chromium,webkit})){
    await page.locator('[name=quantity]').fill('2');await page.locator('[name=location]').fill('B-2');
    await page.locator('#photo').setInputFiles({name:'front.png',mimeType:'image/png',buffer:png});
    await page.locator('#intakeBtn').click();await page.locator('#intakeResults .exact').waitFor();
+   await page.evaluate(()=>closeForm());await page.getByRole('button',{name:'＋ Add component'}).click();
+   await page.getByRole('button',{name:'Recover last comparison · no AI charge'}).click();
+   await page.waitForFunction(()=>document.getElementById('intakeStatus').textContent.includes('Saved comparison recovered'));
+   assert.equal(f.stats().reviewCalls,1);
    assert.match(await page.locator('#intakeResults').innerText(),/Stored at A-1A.1 · 3 units/);
    await page.getByRole('button',{name:/Preview merge/}).click();await page.locator('#mergePreview[open]').waitFor();
    assert.match(await page.locator('#mergePreviewContent').innerText(),/3 existing \+ 2 incoming = 5 units/);
@@ -74,6 +113,9 @@ for(const [name,engine] of Object.entries({chromium,webkit})){
    assert.equal(await page.evaluate(()=>window.pwn),undefined);
    await page.locator('#confirmMerge').click();await page.waitForFunction(()=>document.getElementById('units').textContent==='5');
    assert.equal(f.stats().mergeCalls,1);assert.equal(f.stats().records.length,1);assert.equal(f.stats().records[0].quantity,5);
+   await page.getByRole('button',{name:'＋ Add component'}).click();await page.getByRole('button',{name:'Recover last comparison · no AI charge'}).click();
+   await page.waitForFunction(()=>document.getElementById('intakeStatus').textContent.includes('already merged'));
+   assert.equal(await page.getByRole('button',{name:/Preview merge/}).count(),0);assert.equal(f.stats().mergeCalls,1);
    assert.deepEqual(f.errors,[]);
   }finally{await f.close()}
  });

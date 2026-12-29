@@ -966,12 +966,42 @@ def intake_row(con, review_id):
     return dict(row)
 
 
+def intake_result_view(result):
+    """Re-evaluate saved evidence without new AI calls or rewriting audit history."""
+    if not result.get('draft'):
+        return result
+    original = result.get('findings', result.get('matches', []))
+    findings = []
+    for finding in original:
+        data = intel.evaluate_finding(result['draft'], finding['component'], finding, finding.get('provider_findings', []))
+        if data['classification']=='exact' and not intel.exact_anchor(result['draft'],finding['component'],finding.get('existing_identity',{})):
+            data['classification']='uncertain';data['confidence']='unknown'
+            data['reason']='A matching specific board/module identity or SKU is required; a shared chip or partial name is insufficient.'
+            data['missing_evidence']=unite([*data['missing_evidence'],data['reason']])
+        data['can_merge'] = bool(finding.get('can_merge') and data['classification']=='exact'
+                                 and data['confidence']=='high' and data['review_complete'] and not data['missing_evidence'])
+        findings.append(data)
+    return {**result, 'policy_version':2, 'findings':findings,
+            'matches':[f for f in findings if f['classification'] in ('exact','related')],
+            'unresolved':[f for f in findings if f['classification']=='uncertain'],
+            'rejected':[f for f in findings if f['classification']=='different']}
+
+
+@app.get('/api/intake/reviews/latest')
+def latest_intake():
+    with db() as con:
+        row = con.execute("SELECT id FROM intake_reviews WHERE status IN ('complete','merged') ORDER BY created_at DESC,id DESC LIMIT 1").fetchone()
+    if not row:
+        raise HTTPException(404, 'No completed intake comparison has been saved')
+    return intake_status(row['id'])
+
+
 @app.get('/api/intake/reviews/{review_id}')
 def intake_status(review_id: str):
     with db() as con:
         row = intake_row(con, review_id)
     return {'review_id': review_id, 'status': row['status'], 'error': row['error'],
-            'merged_component_id': row['merged_component_id'], **json.loads(row['result_json'])}
+            'merged_component_id': row['merged_component_id'], **intake_result_view(json.loads(row['result_json']))}
 
 
 def unite(items):
@@ -1032,7 +1062,7 @@ async def review_intake(body: IntakeRequest):
             if old['request_json'] != request_json:
                 raise HTTPException(409, 'This review ID belongs to different input; start a new review')
             return {'review_id': body.review_id, 'status': old['status'], 'error': old['error'],
-                    'merged_component_id': old['merged_component_id'], **json.loads(old['result_json'])}
+                    'merged_component_id': old['merged_component_id'], **intake_result_view(json.loads(old['result_json']))}
         con.execute('INSERT INTO intake_reviews (id,created_at,status,request_json) VALUES (?,?,?,?)',
                     (body.review_id, now(), 'processing', request_json))
         records = [dict(row) for row in con.execute(COMPONENT_SELECT + ' WHERE c.id<>?', (body.exclude_id,))]
@@ -1121,23 +1151,7 @@ async def review_intake(body: IntakeRequest):
                 raise ValueError('Visual comparison did not cover every selected candidate')
             for finding in comparison.matches:
                 target = by_number[finding.inventory_number]
-                enriched = dict(target)
-                target_meta = intel.catalog(target.get('catalog_data'))
-                target_meta['identity'] = {**target_meta.get('identity', {}), **{k:v for k,v in finding.existing_identity.model_dump().items() if v}}
-                enriched['catalog_data'] = json.dumps(target_meta)
-                relation, differences = intel.relation_guard(incoming, enriched)
-                data = finding.model_dump()
-                if relation:
-                    data['classification'] = relation
-                    data['differences'] = unite([*data['differences'], *differences])
-                for peer in opinions.get(finding.inventory_number, []):
-                    if peer.get('status')!='ok':
-                        continue
-                    peer_record={**target,'catalog_data':json.dumps({**target_meta,'identity':peer.get('existing_identity',{})})}
-                    peer_relation,peer_differences=intel.relation_guard(incoming,peer_record)
-                    if peer_relation and data['classification']=='exact':
-                        data['classification']='uncertain'
-                        data['missing_evidence'].append('An independent reviewer reported a conflicting variant: '+' '.join(peer_differences))
+                data = intel.evaluate_finding(incoming, target, finding.model_dump(), opinions.get(finding.inventory_number, []))
                 problems = photo_errors[finding.inventory_number]
                 data['missing_evidence'] = unite([*data['missing_evidence'], *problems])
                 if not paths_by_number[finding.inventory_number]:
@@ -1164,7 +1178,7 @@ async def review_intake(body: IntakeRequest):
         with db() as con:
             con.execute('UPDATE intake_reviews SET status=?,result_json=? WHERE id=?',
                         ('complete', json.dumps(result, ensure_ascii=False), body.review_id))
-        return {'review_id': body.review_id, 'status':'complete', **result}
+        return {'review_id': body.review_id, 'status':'complete', **intake_result_view(result)}
     except Exception as error:
         message = str(error) if isinstance(error, ValueError) else 'AI review failed (' + type(error).__name__ + ')'
         with db() as con:
@@ -1199,23 +1213,23 @@ def merge_plan(con, review_id, body):
     row = intake_row(con, review_id)
     if row['status'] != 'complete':
         raise HTTPException(409, 'This intake review is not ready for a merge')
-    result = json.loads(row['result_json'])
+    result = intake_result_view(json.loads(row['result_json']))
     if result.get('source_component_id'):
         raise HTTPException(409, 'Only a new arrival can add stock; editing an existing entry cannot duplicate its stock')
+    finding = next((f for f in result['matches'] if f['component']['id'] == body.target_id), None)
+    if not finding or not finding['can_merge'] or finding['classification'] != 'exact':
+        raise HTTPException(409, 'Only a high-confidence exact visual match can add stock. Save different variants separately.')
     incoming = body.incoming.model_dump()
     try:
-        same = intel.fingerprint(incoming, UPLOADS) == result['draft_fingerprint']
+        same = intel.fingerprint(incoming, UPLOADS) == result.get('draft_fingerprint')
     except ValueError as error:
         raise HTTPException(409, str(error)) from error
     if not same:
         raise HTTPException(409, 'Identifying information or photographs changed. Review the matches again before merging.')
     target = get_component(con, body.target_id)
-    finding = next((f for f in result['matches'] if f['component']['id'] == body.target_id), None)
-    if not finding or not finding['can_merge'] or finding['classification'] != 'exact':
-        raise HTTPException(409, 'Only a high-confidence exact visual match can add stock. Save different variants separately.')
     if intel.record_fingerprint(target) != finding['target_fingerprint']:
         raise HTTPException(409, 'The saved entry changed after review. Review the current information again.')
-    if intel.relation_guard(incoming, target)[0] in ('different', 'related', 'uncertain'):
+    if intel.relation_guard(incoming, target)[0] in ('different', 'related', 'uncertain') or not intel.exact_anchor(incoming,target,finding.get('existing_identity',{})):
         raise HTTPException(409, 'Identifying evidence does not support an exact merge')
     if incoming['quantity'] < 1:
         raise HTTPException(422, 'Enter at least one incoming unit')

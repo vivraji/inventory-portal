@@ -37,6 +37,17 @@ and verified every detail and populated edit field at desktop and phone widths.
 The complete database, all photos and private configuration remained unchanged.
 Reload an existing portal tab once to load the corrected script URL.
 
+**Build 7 is prepared locally, awaiting deployment approval.** It fixes a critical
+matching error that could overwrite a negative/incomplete AI finding with a
+confident related label. Different functions are excluded; differences alone do
+not prove a shared family. Failed/disagreeing reviews remain unconfirmed and
+combined confidence cannot exceed the weaker reviewer. Excluded and unresolved
+comparisons are separated from likely matches, with failures shown explicitly.
+Saved reviews are re-evaluated without new AI calls or rewriting their original
+evidence. **Recover last comparison · no AI charge** restores the latest completed
+draft; a merged arrival cannot add quantity twice. Conflicting metadata is flagged
+for review and is never silently changed. Production remains Build 6.
+
 Build numbers identify application releases, not individual Docker rebuilds or
 documentation commits. Once deployed, the footer shows the server's packaged build
 on Mac and iPhone; select it to read the release history. `/api/build` and
@@ -330,6 +341,10 @@ On Linux browser setup may need `npx playwright install --with-deps chromium web
 Tests copy application/static source into temporary storage; never import workspace
 `app.py` against live data. Providers are mocked. CI uses Python 3.12, Node 24 and
 Chromium/WebKit, with read-only repository permissions and no deployment secrets.
+The HTTP intake browser tests start the real application using `.venv/bin/python`
+and a disposable database/upload tree. They exercise uploads, negative/incomplete
+reviews, draft recovery, a genuine exact merge and merge-once behavior with mocked
+providers; they never connect to the mini or use real provider credentials.
 
 [static/release-notes.json](static/release-notes.json) is the single release manifest.
 For the next application release, prepend the next integer build, retain prior

@@ -14,7 +14,7 @@ import warnings
 
 import httpx
 from PIL import Image, ImageOps
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 
 IDENTITY_FIELDS = ('chip', 'board', 'form_factor', 'revision', 'module', 'flash', 'psram', 'antenna', 'electrical_rating', 'interfaces', 'function')
@@ -151,8 +151,8 @@ def exact_anchor(incoming, existing, existing_identity):
     left = catalog(incoming.get('catalog_data')).get('identity', {})
     right = existing_identity
     a, b = key(left.get('board', '')), key(right.get('board', ''))
-    generic = {'board','module','devkit','mini','supermini','developmentboard','generic','unknown'}
-    if a and b and a not in generic and b not in generic and (a == b or (min(len(a),len(b)) >= 7 and (a in b or b in a))):
+    generic = {'board','module','devkit','mini','supermini','developmentboard','generic','unknown','esp32','lm393','lm358','ne555'} | chip_variants(incoming) | chip_variants(existing)
+    if a and b and a not in generic and b not in generic and a == b:
         return True
     a, b = key(incoming.get('model','')), key(existing.get('model',''))
     generic |= chip_variants(incoming) | chip_variants(existing) | {'esp32','lm393','lm358','ne555'}
@@ -162,7 +162,7 @@ def exact_anchor(incoming, existing, existing_identity):
 def chip_variants(record):
     meta = catalog(record.get('catalog_data'))
     primary = ' '.join(str(record.get(k, '')) for k in ('name', 'model'))
-    for identity in (meta.get('identity', {}),meta.get('identification', {}).get('identity', {})):
+    for identity in (meta.get('identity', {}),meta.get('identification', {}).get('identity', {}),meta.get('comparison_identity', {})):
         primary += ' ' + ' '.join(str(identity.get(k,'')) for k in ('chip','module','board'))
     variants = set()
     pattern = r'\besp[\s_-]*32(?:[\s_-]*([cshp]\d+))?(?=\b|[\s_-]|mini|dev|super|wroom|wrover)'
@@ -191,33 +191,199 @@ def form_factor(record):
     return next(iter(values)) if len(values)==1 else ''
 
 
+FUNCTION_PATTERNS = {
+    'display': r'\b(?:lcd|tft|oled|display|displays|e[ -]?paper|e[ -]?ink)\b',
+    'distance sensing': r'\b(?:lidar|ultrasonic|ranging|rangefinder|tof)\b|\b(?:laser|time.of.flight|distance)\s+(?:distance\s+)?sensor',
+    'microcontroller board': r'\bmicrocontroller\b|\bdev[ -]?kit\b|\b(?:development|developer)\s+(?:board|kit)\b|\besp[ -]?32[ -]?[cshp]?\d*\s+(?:super\s+)?mini\b',
+    'capacitor': r'\bcapacitors?\b',
+    'resistor': r'\bresistors?\b',
+    'motor driver': r'\bmotor\s+(?:driver|controller)\b|\bh[ -]?bridge\b',
+    'relay': r'\brelays?\b',
+    'temperature sensing': r'\b(?:temperature|thermistor|thermal)\b',
+    'sound sensing': r'\b(?:microphone|sound sensor)\b',
+    'light sensing': r'\b(?:photoresistor|ldr|ambient light|light sensor)\b',
+    'magnetic sensing': r'\b(?:hall|magnetic sensor)\b',
+    'motion switch': r'\b(?:tilt|vibration)\b',
+    'optical interrupter': r'\b(?:slotted|interrupter|optocoupler)\b',
+    'obstacle sensing': r'\b(?:obstacle|avoidance)\b',
+    'humidity sensing': r'\bhumidity\b',
+    'pressure sensing': r'\b(?:pressure|barometer|barometric)\b',
+    'gas sensing': r'\b(?:gas sensor|co2|carbon dioxide|air quality)\b',
+    'soil moisture sensing': r'\bsoil\s+moisture\b',
+    'liquid sensing': r'\b(?:water|liquid)\s+(?:level|flow|sensor)\b',
+    'inertial sensing': r'\b(?:accelerometer|gyroscope|imu|inertial)\b',
+    'RFID reader': r'\b(?:rfid|nfc)\b',
+    'position receiver': r'\b(?:gps|gnss)\b',
+    'rotary encoder': r'\b(?:rotary encoder|shaft encoder)\b',
+}
+
+
+def function_kinds(record):
+    # Only identifying fields: descriptions/use cases often mention other parts.
+    meta = catalog(record.get('catalog_data'))
+    text = ' '.join(str(record.get(k, '')) for k in ('name', 'model'))
+    text += ' ' + ' '.join(str(meta.get('identity', {}).get(k, '')) for k in ('function', 'board'))
+    kinds = {kind for kind, pattern in FUNCTION_PATTERNS.items() if re.search(pattern, text, re.I)}
+    if not kinds:
+        kinds = {kind for kind, pattern in FUNCTION_PATTERNS.items() if re.search(pattern, str(record.get('category','')), re.I)}
+    if len(kinds)>1:
+        kinds.discard('microcontroller board')
+    return kinds
+
+
+def related_anchor(left, right):
+    a, b = function_kinds(left), function_kinds(right)
+    if a and b and a.isdisjoint(b):
+        return False
+    # A common comparator/support IC is never a product-family anchor.
+    chips_a, chips_b = chip_variants(left), chip_variants(right)
+    if chips_a and chips_b and chips_a == chips_b and len(chips_a) == 1 and chips_a != {'esp32'}:
+        return True
+    if a and a == b and a != {'microcontroller board'}:
+        return True
+    ia, ib = catalog(left.get('catalog_data')).get('identity', {}), catalog(right.get('catalog_data')).get('identity', {})
+    for first, second in [(left.get('model'), right.get('model')), (ia.get('board'), ib.get('board'))]:
+        value = key(first)
+        if value and value == key(second) and len(value) >= 5 and value not in {'unknown','generic','module','sensor','esp32','lm393','lm358','ne555','board','developmentboard'}:
+            return True
+    return False
+
+
+def identity_conflicts(record):
+    meta = catalog(record.get('catalog_data'))
+    layers = [meta.get('identity', {}), meta.get('identification', {}).get('identity', {}), meta.get('comparison_identity', {})]
+    text = ' '.join(str(record.get(k, '')) for k in ('name', 'model'))
+    display_pattern = r'\b(?:st77\d{2}|ili9\d{3}|ssd13\d{2}|sh110[67])\b'
+    controllers = {key(v) for v in re.findall(display_pattern, text, re.I)}
+    for layer in layers:
+        controllers.update(key(v) for v in re.findall(display_pattern, str(layer.get('chip', '')), re.I))
+    problems = []
+    if len(controllers) > 1:
+        problems.append('Conflicting display-controller identifiers in the name/model and saved or observed identity: ' + ', '.join(sorted(controllers)) + '.')
+    for observed in layers[1:]:
+        declared = layers[0]
+        for field in ('board', 'module', 'revision', 'flash', 'psram', 'antenna', 'electrical_rating'):
+            if known(declared.get(field)) and known(observed.get(field)) and specification_key(field, declared[field]) != specification_key(field, observed[field]):
+                problems.append('Saved ' + field + ' conflicts with the photograph analysis; review the original evidence.')
+    return list(dict.fromkeys(problems))
+
+
+def display_controllers(record):
+    meta = catalog(record.get('catalog_data'))
+    text = ' '.join(str(record.get(k, '')) for k in ('name', 'model'))
+    for layer in (meta.get('identity', {}), meta.get('identification', {}).get('identity', {}), meta.get('comparison_identity', {})):
+        text += ' ' + str(layer.get('chip', ''))
+    return {key(v) for v in re.findall(r'\b(?:st77\d{2}|ili9\d{3}|ssd13\d{2}|sh110[67])\b', text, re.I)}
+
+
 def relation_guard(left, right):
     """Hard distinctions are applied before/after AI, including old saved decisions."""
+    kinds_a, kinds_b = function_kinds(left), function_kinds(right)
+    if kinds_a and kinds_b and kinds_a.isdisjoint(kinds_b):
+        return 'different', ['Different component functions: ' + ', '.join(sorted(kinds_a)) + ' versus ' + ', '.join(sorted(kinds_b)) + '.']
     for record in (left, right):
+        conflicts = identity_conflicts(record)
+        if conflicts:
+            return 'uncertain', conflicts
         if len(form_factors(record))>1:
             return 'uncertain',['Conflicting board names, model numbers or form-factor fields need review.']
         meta = catalog(record.get('catalog_data'))
-        observed = meta.get('identification', {}).get('identity', {})
-        observed_form = form_factor({'catalog_data': {'identity': observed}})
-        declared_form = form_factor(record)
-        if observed_form and declared_form and observed_form != declared_form:
-            return 'uncertain', ['The entered board form factor conflicts with the photograph analysis.']
+        for observed in (meta.get('identification', {}).get('identity', {}), meta.get('comparison_identity', {})):
+            observed_form = form_factor({'catalog_data': {'identity': observed}})
+            declared_form = form_factor(record)
+            if observed_form and declared_form and observed_form != declared_form:
+                return 'uncertain', ['The entered board form factor conflicts with the photograph analysis.']
     a, b = chip_variants(left), chip_variants(right)
     if len(a) > 1 or len(b) > 1:
         return 'uncertain', ['Conflicting chip markings or identifying metadata need review.']
     if a and b and a.isdisjoint(b):
         return 'different', ['Different silicon variants: ' + ', '.join(sorted(a)) + ' versus ' + ', '.join(sorted(b)) + '.']
+    da, db = display_controllers(left), display_controllers(right)
+    if da and db and da.isdisjoint(db):
+        return 'different', ['Different display-controller identifiers: ' + ', '.join(sorted(da)) + ' versus ' + ', '.join(sorted(db)) + '.']
     fa, fb = form_factor(left), form_factor(right)
     if fa and fb and fa != fb:
-        return 'related', ['Different board form factors: ' + fa + ' versus ' + fb + '. Keep stock separate.']
+        return ('related' if related_anchor(left, right) else 'uncertain'), ['Different board form factors: ' + fa + ' versus ' + fb + '. Keep stock separate.']
     ia, ib = catalog(left.get('catalog_data')).get('identity', {}), catalog(right.get('catalog_data')).get('identity', {})
-    for field in ('revision', 'module', 'flash', 'psram', 'antenna', 'electrical_rating', 'interfaces', 'function'):
+    for field in ('form_factor', 'revision', 'module', 'flash', 'psram', 'antenna', 'electrical_rating', 'interfaces', 'function'):
         ka, kb = specification_key(field, ia.get(field,'')), specification_key(field, ib.get(field,''))
         explicit_a = known(ia.get(field,'')) or (field=='psram' and ka=='0')
         explicit_b = known(ib.get(field,'')) or (field=='psram' and kb=='0')
         if explicit_a and explicit_b and ka != kb:
-            return 'related', ['Different ' + field + ': ' + ia[field] + ' versus ' + ib[field] + '.']
+            return ('related' if related_anchor(left, right) else 'uncertain'), ['Different ' + field + ': ' + ia[field] + ' versus ' + ib[field] + '.']
     return '', []
+
+
+def evaluate_finding(incoming, target, finding, opinions=()):
+    """Restrict an AI verdict; differences and failed reviewers cannot promote it."""
+    data = json.loads(json.dumps(finding))
+    original = data['classification']
+    data.setdefault('previous_classification', original)
+    data.setdefault('previous_confidence', data['confidence'])
+    data.setdefault('previous_reason', data['reason'])
+    data['decision_reasons'] = []
+    errors = [p for p in opinions if p.get('status') != 'ok']
+    valid = [p for p in opinions if p.get('status') == 'ok']
+    verdicts = {p['classification'] for p in valid}
+    confidence_order = {'unknown':0,'low':1,'medium':2,'high':3}
+    data['confidence'] = min([data['confidence'], *[p.get('confidence','unknown') for p in valid]], key=lambda c:confidence_order.get(c,0))
+    data['review_complete'] = not errors
+    meta = json.loads(json.dumps(catalog(target.get('catalog_data'))))
+    meta['comparison_identity'] = data.get('existing_identity', {})
+    enriched = {**target, 'catalog_data': meta}
+    guard, differences = relation_guard(incoming, enriched)
+    data['identity_warnings'] = identity_conflicts(incoming) + identity_conflicts(enriched)
+    data['differences'] = list(dict.fromkeys([*data.get('differences', []), *differences]))
+    data['missing_evidence'] = list(data.get('missing_evidence', []))
+    if guard == 'different':
+        data['classification'] = 'different'
+        data['decision_reasons'] = differences
+        data['reason'] = ' '.join(differences)
+    elif 'different' in verdicts:
+        # A failed peer cannot turn a negative verdict into a suggested match.
+        if verdicts & {'exact', 'related'}:
+            data['classification'] = 'uncertain'
+            data['decision_reasons'].append('Independent reviewers disagree about whether these components are related.')
+        else:
+            data['classification'] = 'different'
+            data['reason'] = next(p['reason'] for p in valid if p['classification'] == 'different')
+    elif errors or len(verdicts) > 1 or original == 'uncertain':
+        data['classification'] = 'uncertain'
+        data['decision_reasons'].append('The comparison is incomplete or disputed; no relationship has been confirmed.')
+    elif original == 'different':
+        data['classification'] = 'different'
+    elif guard == 'uncertain':
+        data['classification'] = 'uncertain'
+        data['decision_reasons'].extend(differences)
+    elif original in ('exact', 'related') and not related_anchor(incoming, enriched):
+        data['classification'] = 'uncertain'
+        data['decision_reasons'].append('A shared component function or specific product family has not been established.')
+    elif original == 'exact' and guard == 'related':
+        data['classification'] = 'related'
+        data['decision_reasons'].extend(differences)
+    if data['classification'] in ('exact','related') and data['confidence'] in ('unknown','low'):
+        data['classification'] = 'uncertain'
+        data['decision_reasons'].append('Reviewer confidence is insufficient to confirm a relationship.')
+    # Check each independent identity without overwriting saved evidence.
+    if data['classification'] == 'exact':
+        for opinion in valid:
+            peer_meta = {**meta, 'comparison_identity': opinion.get('existing_identity', {})}
+            peer_guard, peer_reasons = relation_guard(incoming, {**target, 'catalog_data': peer_meta})
+            if peer_guard:
+                data['classification'] = 'uncertain'
+                data['decision_reasons'].extend(peer_reasons)
+    weaker_positive = original == 'exact' and data['classification'] == 'related'
+    if (data['classification'] != original and not weaker_positive) or errors or len(verdicts)>1 or data['classification'] == 'uncertain':
+        data['confidence'] = 'unknown'
+    if data['classification'] == 'uncertain':
+        data['missing_evidence'] = list(dict.fromkeys([*data['missing_evidence'], *data['decision_reasons']]))
+        data['reason'] = ' '.join(data['decision_reasons']) or 'No relationship has been confirmed.'
+    elif data['classification'] == 'related' and data['decision_reasons']:
+        data['reason'] = ' '.join(data['decision_reasons'])
+    if data['classification'] != 'exact':
+        data['can_merge'] = False
+    data['review_warnings'] = [p.get('message', p.get('error', 'Reviewer unavailable')) for p in errors]
+    return data
 
 
 def identity_context(record):
@@ -374,6 +540,12 @@ async def compare_json(system, prompt, images, independent=True, audit=None):
         result, provider = await ai_json(system, prompt, MatchFindings, images, audit)
         return result, provider, {}
     replies = await asyncio.gather(*(provider_request(p,system,prompt,MatchFindings,images) for p in providers), return_exceptions=True)
+    for provider, reply in zip(providers, replies):
+        if audit:
+            if isinstance(reply, Exception):
+                audit(provider, 'failed', task='MatchFindings', **provider_failure(reply))
+            else:
+                audit(provider, 'completed', task='MatchFindings')
     successful = [(p,reply[1]) for p,reply in zip(providers,replies) if not isinstance(reply,Exception)]
     if not successful:
         raise ValueError('Both independent visual reviewers failed; no inventory was changed')
@@ -383,20 +555,37 @@ async def compare_json(system, prompt, images, independent=True, audit=None):
         opinions = []
         for provider, reply in zip(providers, replies):
             if isinstance(reply,Exception):
-                opinions.append({'provider':provider,'status':'error','error':type(reply).__name__})
+                opinions.append({'provider':provider,'status':'error',**provider_failure(reply)})
                 continue
-            peer = next((f for f in reply[1].matches if f.inventory_number==finding.inventory_number),None)
+            peers = [f for f in reply[1].matches if f.inventory_number==finding.inventory_number]
+            peer = peers[0] if len(peers)==1 else None
             opinions.append({'provider':provider,'status':'ok' if peer else 'error',
                              **(peer.model_dump() if peer else {'error':'Missing candidate'})})
         by_number[finding.inventory_number] = opinions
         verdicts = {p.get('classification') for p in opinions if p['status']=='ok'}
         if len(successful)!=len(providers) or any(p['status']!='ok' for p in opinions) or len(verdicts)!=1:
             finding.classification='uncertain'
+            finding.confidence='unknown'
             finding.missing_evidence.append('Independent AI reviews disagree or one failed. Keep stock separate until resolved.')
         elif finding.classification=='exact' and any(p.get('confidence')!='high' or p.get('missing_evidence') for p in opinions):
             finding.classification='uncertain'
+            finding.confidence='unknown'
             finding.missing_evidence.append('Both independent reviewers must confirm an exact match at high confidence without missing evidence.')
     return result, ' + '.join(providers), by_number
+
+
+def provider_failure(error):
+    result = {'error': type(error).__name__, 'message': 'The reviewer could not complete its comparison.'}
+    if isinstance(error, ValidationError):
+        result['message'] = 'The reviewer returned an invalid comparison response; it was rejected.'
+        result['validation_fields'] = [{'field': '.'.join(map(str,e['loc'])), 'type': e['type']}
+                                       for e in error.errors(include_input=False, include_context=False, include_url=False)[:12]]
+    elif isinstance(error, httpx.HTTPStatusError):
+        result['http_status'] = error.response.status_code
+        result['message'] = 'The reviewer returned HTTP ' + str(error.response.status_code) + '.'
+    elif isinstance(error, httpx.TimeoutException):
+        result['message'] = 'The reviewer timed out; its comparison is incomplete.'
+    return result
 
 
 def safe_source(url):

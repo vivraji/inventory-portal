@@ -569,14 +569,14 @@ class ApiTests(unittest.TestCase):
                 if left['id'] != right['id']:
                     self.assertEqual(self.module.component_similarity(left,right)[0],0)
 
-    def test_sensor_matching_retains_same_function_and_exact_module_model(self):
+    def test_sensor_matching_retains_same_function_but_rejects_conflicting_functions(self):
         first = self.create(name='LDR photoresistor sensor module LM393',model='LIGHT-42')
         matches = self.client.post('/api/components/similar',json={
             'name':'LDR photoresistor sensor module LM393'}).json()['matches']
         self.assertIn(first['id'],[row['id'] for row in matches])
         matches = self.client.post('/api/components/similar',json={
             'name':'Hall magnetic sensor module', 'model':'LIGHT-42'}).json()['matches']
-        self.assertIn(first['id'],[row['id'] for row in matches])
+        self.assertNotIn(first['id'],[row['id'] for row in matches])
 
     def test_similarity_excludes_self_and_does_not_block_ordinary_stock_edits(self):
         first = self.create(name='Temperature sensor',quantity=1)

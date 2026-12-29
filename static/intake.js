@@ -38,28 +38,35 @@ window.intake = (() => {
     }
     function render(){
         const box=byId('intakeResults');box.replaceChildren();box.hidden=!review;if(!review)return;
-        box.append(node('h3','Existing inventory matches'));
+        box.append(node('h3','Inventory comparison'));
         box.append(node('p',review.catalog_scanned+' catalog identities searched · '+review.visually_reviewed+' candidates compared with photos.'));
         if(review.uncertainty)box.append(node('p',review.uncertainty,'evidence-warning'));
         const stale=!current(componentDraft());
         if(stale)box.append(node('p','Identifying details or photos changed. Run Identify & compare again before merging.','evidence-warning'));
-        for(const finding of review.matches){
+        function renderFinding(finding,container){
             const saved=finding.component,card=node('article',undefined,'intake-match '+finding.classification);
             const title={exact:'Exact model match',related:'Related · different variant',different:'Different component',uncertain:'Needs more evidence'}[finding.classification];
-            card.append(node('strong',title+' · '+finding.confidence+' confidence'),node('h4',saved.inventory_number+' · '+saved.name));
+            const confidence=finding.confidence==='unknown'?'Confidence not established':finding.confidence+' confidence';
+            card.append(node('strong',title+(finding.classification==='different'?' · excluded':' · '+confidence)),node('h4',saved.inventory_number+' · '+saved.name));
             card.append(node('p','Stored at '+(saved.location||'Unassigned')+' · '+saved.quantity+' units currently on hand.'));
             card.append(node('p',finding.reason));
-            for(const opinion of finding.provider_findings||[])card.append(node('p',opinion.provider+': '+(opinion.status==='ok'?opinion.classification+' · '+opinion.confidence+' · '+opinion.reason:'Review unavailable'),'field-help'));
-            for(const text of [...finding.differences,...finding.missing_evidence])card.append(node('p',text,'evidence-warning'));
+            for(const opinion of finding.provider_findings||[])if(opinion.status!=='ok')card.append(node('p',opinion.provider+': '+(opinion.message||(opinion.error==='ValidationError'?'Invalid comparison response; review incomplete.':'Review unavailable ('+(opinion.error||'unknown error')+').')),'evidence-warning'));
+            const evidence=node('details',undefined,'comparison-evidence');evidence.append(node('summary','Evidence, differences and reviewer findings'));
+            for(const opinion of finding.provider_findings||[])evidence.append(node('p',opinion.provider+': '+(opinion.status==='ok'?opinion.classification+' · '+opinion.confidence+' · '+opinion.reason:opinion.message||opinion.error||'Review unavailable'),'field-help'));
+            for(const text of [...finding.differences,...finding.missing_evidence,...(finding.identity_warnings||[])])evidence.append(node('p',text,'evidence-warning'));
+            card.append(evidence);
             const actions=node('div',undefined,'actions');
             const compare=node('button','Compare details','btn');compare.type='button';compare.onclick=()=>showComparison({...componentDraft(),inventory_number:'Incoming component',image:photoEditor.slots()[0].preview,image_back:photoEditor.slots()[1].preview},saved);actions.append(compare);
             const details=node('button','View saved entry','btn');details.type='button';details.onclick=()=>showComponentDetails(saved);actions.append(details);
-            if(finding.can_merge){const merge=node('button','Preview merge · add '+componentDraft().quantity+' units','btn primary');merge.type='button';merge.disabled=stale||busy;merge.onclick=()=>previewMerge(saved.id);actions.append(merge)}
-            card.append(actions);box.append(card);
+            if(finding.classification==='exact'&&finding.can_merge){const merge=node('button','Preview merge · add '+componentDraft().quantity+' units','btn primary');merge.type='button';merge.disabled=stale||busy;merge.onclick=()=>previewMerge(saved.id);actions.append(merge)}
+            card.append(actions);container.append(card);
         }
-        if(!review.matches.length)box.append(node('p','No likely match was found. Review the identification and save a new entry.'));
-        if(review.excluded?.length)box.append(node('p',review.excluded.length+' candidates excluded because identifying variants differ.'));
-        const separate=node('button','Save as a separate entry','btn');separate.type='button';separate.onclick=event=>{separateKey=key(componentDraft());save(event,true)};box.append(separate);
+        for(const finding of review.matches)renderFinding(finding,box);
+        if(!review.matches.length)box.append(node('p','No confirmed exact or related match was found. Review the identification and save a new entry.'));
+        if(review.unresolved?.length){const section=node('section');section.append(node('h4','Unresolved comparisons · not confirmed matches'));for(const finding of review.unresolved)renderFinding(finding,section);box.append(section)}
+        if(review.rejected?.length){const section=node('details',undefined,'rejected-comparisons');section.append(node('summary','Excluded comparisons ('+review.rejected.length+') · different components'));for(const finding of review.rejected)renderFinding(finding,section);box.append(section)}
+        if(review.excluded?.length){const section=node('details');section.append(node('summary','Excluded by identifying evidence ('+review.excluded.length+')'));for(const item of review.excluded)section.append(node('p',item.inventory_number+' · '+item.reason));box.append(section)}
+        const separate=node('button',review.matches.length||review.unresolved?.length?'Save as a separate entry':'Save new component','btn');separate.type='button';separate.onclick=event=>{separateKey=key(componentDraft());save(event,true)};box.append(separate);
     }
     function applyReview(value,version){
         if(version!==formVersion){status('The review finished, but the form changed. Your edits were kept. Run a new review to compare the updated evidence.');return}
@@ -88,6 +95,25 @@ window.intake = (() => {
     async function checkPending(){
         if(!pendingReview){status('No pending review. Choose photos and run Identify & compare.');return}
         try{applyReview(await api('/api/intake/reviews/'+pendingReview.id),pendingReview.version)}catch(error){status(error.message)}
+    }
+    async function recoverLatest(){
+        if(busy)return;setBusy(true);
+        try{
+            const value=await api('/api/intake/reviews/latest');
+            if(value.status==='merged'){status('The latest arrival was already merged. It cannot be added twice.');return}
+            const form=byId('form');
+            if((editing||form.elements.namedItem('name').value||photoEditor.slots().some(p=>p.path||p.file))&&!confirm('Replace the current draft with the last saved comparison? No AI calls or stock changes will be made.'))return;
+            form.reset();editing=value.source_component_id||null;formVersion++;
+            const saved=components.find(c=>c.id===editing);
+            byId('formTitle').textContent=editing?'Edit component':'Add component';
+            byId('inventoryNumber').textContent=saved?.inventory_number||'Inventory number assigned when saved';
+            byId('deleteBtn').style.display=editing?'inline-block':'none';clearSimilarWarning();showSaveError('');
+            for(const field of form.elements)if(field.name&&value.draft[field.name]!==undefined)field.value=value.draft[field.name];
+            const refs=parse(value.draft.catalog_data).photos||[];
+            photoEditor.reset([value.draft.image||'',value.draft.image_back||''],refs.filter(p=>p!==value.draft.image&&p!==value.draft.image_back).slice(0,4));
+            pendingReview={id:value.review_id,version:formVersion};applyReview(value,formVersion);
+            status('Saved comparison recovered and checked with current rules. No new AI calls or stock changes were made.');
+        }catch(error){status(error.message);toast(error.message)}finally{setBusy(false);if(review)render()}
     }
     async function previewMerge(id){
         if(!current(componentDraft())){status('Run a fresh review after changing identity or photos.');return}
@@ -145,10 +171,10 @@ window.intake = (() => {
         else if(name==='quantity'||name==='location'){if(review)render()}
     });
     byId('mergeMove').addEventListener('change',()=>{byId('confirmMerge').disabled=plan?.move_required&&!byId('mergeMove').checked});
-    return {reset,collect,persist,analyze,checkPending,previewMerge,confirmMerge,researchUses,render,
+    return {reset,collect,persist,analyze,checkPending,recoverLatest,previewMerge,confirmMerge,researchUses,render,
         get busy(){return busy},current,
         invalidatePhotos(){reviewKey='';if(review)render()},
         separateApproved(draft){return separateKey===key(draft)},
         hasExact(draft){return current(draft)&&review.matches.some(m=>m.classification==='exact')},
-        nonExactReviewed(draft){return current(draft)&&!review.matches.some(m=>m.classification==='exact')}};
+        nonExactReviewed(draft){return current(draft)&&!review.matches.some(m=>m.classification==='exact')&&!review.unresolved?.length}};
 })();

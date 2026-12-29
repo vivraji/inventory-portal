@@ -27,7 +27,7 @@
 <div id="aiPhotoList"></div>
 <div class="notice ai-disclosure">AI identify &amp; compare searches catalog identity information, then compares likely candidates using their stored photos and your new photos. Paid analysis uses Claude first, with OpenAI backup. Images and identifying details are sent only when you request analysis; stock changes only after you confirm Merge or Save.</div>
 <label class="review-mode"><input type="checkbox" id="independentReview" checked> Cross-check with both configured AI providers for stronger exact-match evidence</label>
-<div class="actions"><button type="button" class="btn primary" id="intakeBtn" onclick="intake.analyze()">✧ AI identify &amp; compare</button><button type="button" class="btn" id="identifyBtn" onclick="identifyPhoto()">Identify only</button><button type="button" class="btn" onclick="intake.checkPending()">Check review status</button></div>
+<div class="actions"><button type="button" class="btn primary" id="intakeBtn" onclick="intake.analyze()">✧ AI identify &amp; compare</button><button type="button" class="btn" id="identifyBtn" onclick="identifyPhoto()">Identify only</button><button type="button" class="btn" onclick="intake.checkPending()">Check review status</button><button type="button" class="btn" onclick="intake.recoverLatest()">Recover last comparison · no AI charge</button></div>
 <span id="aiStatus" role="status" class="count"></span><p id="intakeStatus" role="status" class="field-help"></p>
 </section>
 <section id="intakeResults" class="form-section intake-results" aria-live="polite" hidden></section>
@@ -97,7 +97,7 @@
 <script src="/static/search.js?v=4"></script>
 <script src="/static/sync.js"></script>
 <script src="/static/photos.js?v=6"></script>
-<script src="/static/intake.js?v=1"></script>
+<script src="/static/intake.js?v=2"></script>
 <script>
 let components=[], stats={}, relationships={},linkedOpened=false, editing=null, formVersion=0,pendingSimilarity=null,saving=false,currentComparison=null;const comparedIds=new Set(),openSimilarIds=new Set();const $=id=>document.getElementById(id);
 function toast(msg){$('toast').textContent=msg;$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),4000)}
