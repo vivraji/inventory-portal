@@ -4,7 +4,7 @@ Electronics and microcontroller inventory hosted on a Mac mini and used from Mac
 and iPhone. FastAPI, SQLite, vanilla JavaScript/CSS and Docker Compose keep records,
 photographs and review history in local persistent storage.
 
-**Access:** [Mac](http://localhost:8000) · [Home network](http://mahdi.local:8000).
+**Access:** [Mini loopback](http://localhost:8000) · [Home network](http://mahdi.local:8000).
 The Mac's current local hostname is `Mahdi`. An IP address also works:
 `http://YOUR_MAC_LAN_IP:8000`. Devices must be on the trusted home network, and
 Bonjour/mDNS must resolve `.local`. Use HTTP with the current deployment.
@@ -31,14 +31,28 @@ on Mac and iPhone; select it to read the release history. `/api/build` and
 `/api/releases` return the same packaged metadata without depending on Git being
 installed in the container. Inventory reads do not depend on build lookup success.
 
-## Setup and deployment
+## Source, setup and deployment
 
-Docker Desktop must be installed and running on the Mac. From this directory, the
-initial setup command is:
+This repository on Arrakis is the authoritative source. The Mac mini keeps only
+the deployed image, persistent private data/configuration, backups and operational
+helpers at `/Users/simba/Workspace/inventory-portal`. Future builds and deployments
+are initiated here. The source and complete Git history were migrated from the
+mini, including the newer `feat/bin-lookup` work absent from GitHub main.
+
+See [operations and recovery](docs/OPERATIONS.md) for the full workflow. With
+Colima running on this Mac, use a unique image tag and the intended build number:
 
 ```sh
-docker compose up --build -d
+.venv/bin/python ops/mac.py build --image inventory-portal:build-N-COMMIT
+.venv/bin/python ops/mac.py deploy --image inventory-portal:build-N-COMMIT
 ```
+
+Run the isolated restore check documented in the operations guide before applying
+a release. The mini uses Docker Desktop and image-only Compose; it never builds
+or pulls application source. The initial migration reuses the exact running
+Build 4 image. Port 8000, the existing data path and provider settings are retained.
+The mini's verified LAN address during migration was `10.0.0.52`; operational SSH
+uses its existing stable Tailscale address without changing the system SSH alias.
 
 **For an existing deployment, obtain explicit owner approval before building,
 starting, stopping, restarting or recreating its containers to apply changes.**
@@ -226,11 +240,16 @@ Safari camera and background/resume verification are still outstanding.
   classifications are stored in SQLite, not in those HTML artifacts.
 - Never commit `.env`, database files/journals, uploads, reports or backups. Never
   reset the database, overwrite uploads or deploy without approval.
-- After approval, stop the container before copying all of `data/` for a consistent
-  manual backup; retain the prior image. Restart requires the approved operational
-  scope. Verify database integrity, inventory/number preservation and photo hashes.
-  Restore first into isolated storage; live restore requires separate approval and
-  a recovery copy. No in-app backup/restore or scheduled backup service exists yet.
+- Scheduled snapshots use SQLite online backup followed by all private artifacts,
+  checksum/integrity checks and retention of seven daily dates, four ISO weeks and
+  three calendar months. Pre-deployment backups stop/restart only this portal.
+- An hourly Mac job copies/verifies backups to private storage outside iCloud/Git:
+  `~/Library/Application Support/InventoryPortal/backups/`. Existing legacy backups
+  remain preserved on both machines. Run `python3 ops/mac.py status` for freshness.
+- Restore first into isolated storage; live restore requires explicit approval and
+  a recovery copy. The operational restore check is implemented; an in-app restore
+  feature remains planned. See [operations](docs/OPERATIONS.md) for session/sleep
+  limitations, alerts and the recovery procedure.
 
 Follow diagnostics locally after an AI attempt:
 
@@ -247,7 +266,7 @@ Use feature branches and small reviewable commits. Python 3.12+ and Node.js 20+:
 
 ```sh
 python3 -m venv .venv
-.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/pip install -r requirements-runtime.lock -r requirements-dev.txt
 .venv/bin/python -m unittest discover -s tests -v
 node --test tests/*.test.cjs
 npm ci
@@ -273,5 +292,6 @@ never derive the runtime number from the host's current Git branch or `.env`.
 
 Dedicated iPhone camera capture/HEIC conversion, QR generation/scanning and
 confirmed stock updates, storage-bin entities, structured projects/BOM allocation,
-and an in-app backup/restore workflow. Locations and projects are free text today;
+and an in-app backup/restore workflow. Scheduled operational backups and isolated
+recovery verification are implemented. Locations and projects are free text today;
 there are no accounts, cloud sync, purchase-order workflows or public hosting.

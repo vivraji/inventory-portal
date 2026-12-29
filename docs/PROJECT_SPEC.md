@@ -19,7 +19,7 @@ full-size photo viewer, live bin lookup and portal release notes.
 | Server | FastAPI in `app.py`; Pydantic validation; direct SQLite transactions; one Uvicorn worker |
 | Client | Vanilla JavaScript in `static/index.html`, `sync.js`, `photos.js`, `compare.js`, `search.js`, `reviews.js` and `viewport.js`; styles in `static/styles.css` |
 | Data | `data/inventory.db`, local `data/uploads/`, private logs and optional manual reports |
-| Hosting | Python 3.12 Docker image; one Compose service; persistent `./data:/app/data`; port `8000:8000` |
+| Hosting | Source/build/deployment on Arrakis; Python 3.12 image and image-only Compose on the mini; persistent `./data:/app/data`; port `8000:8000` |
 | AI | Claude primary/OpenAI backup for photo identification; independent selected providers for metadata pair reviews |
 | Build 1 additions | Packaged `static/release-notes.json`, `build.js`, release-notes HTML/JS, `/api/build`, `/api/releases`, `/release-notes` |
 | Verification | Isolated Python API/SSE tests, Node tests, Chromium/WebKit fixtures and GitHub Actions |
@@ -196,7 +196,7 @@ the number. Track approval/deployment evidence separately from source release no
 | GET | `/api/similarity-reviews/{review_id}` | Saved immutable review |
 | POST | `/api/similarity-reviews/{review_id}/apply` | Apply checked user decisions without AI calls |
 | GET | `/api/similarity-reviews/{review_id}/report` | Download review findings as HTML |
-| GET | `/api/build`, `/api/releases`, `/release-notes` | Build 1 additions; not deployed yet |
+| GET | `/api/build`, `/api/releases`, `/release-notes` | Packaged build and release history; deployed |
 
 There is no `GET /api/components/{ident}` detail route; clients use the list data.
 All routes share the existing no-authentication trusted-LAN access model.
@@ -216,9 +216,14 @@ for trusted LAN access. The current local URL is `http://mahdi.local:8000` if mD
 available; localhost and the LAN IP also work. Do not expose it publicly. Private
 HTTPS, remote access, network/security changes and container deployment need approval.
 
-Take consistent full-data backups with the container stopped after approval; retain
-previous images, verify SQLite integrity/logical records/photo hashes and test
-restores in isolated storage. Live restore requires explicit approval and a recovery
+Operational backups run daily on the mini and are copied/verified hourly when
+Arrakis is available, with seven daily/four weekly/three monthly retention. Daily
+snapshots use SQLite online backup then retained artifacts; approved deployment
+snapshots stop/restart the portal. Preserve previous images, verify SQLite
+integrity/logical records/photo hashes and test restores in isolated storage.
+Private recovery copies live outside the source/iCloud directory. See
+[operations](OPERATIONS.md) for paths, freshness, session/sleep limitations and
+the tested workflow. Live restore requires explicit approval and a recovery
 copy. Do not reset the database, delete uploads or overwrite uncommitted work.
 
 ## Roadmap in priority order
@@ -234,8 +239,9 @@ copy. Do not reset the database, delete uploads or overwrite uncommitted work.
 5. **Storage bins and BOMs — planned:** structured bins/projects, membership,
    required/allocated/available quantities and reserve/consume/release/return semantics;
    preserve existing free text and prevent over-allocation transactionally.
-6. **Backup/restore — planned:** an in-app full-data workflow and schedule, isolated
-   restore verification, schema/version information and approved live recovery.
+6. **Backup/restore — operational workflow implemented:** scheduled full-data
+   snapshots, independent Mac copies, retention, checksums and isolated restore
+   verification. An in-app workflow remains planned; live recovery needs approval.
 
 Keep FastAPI/SQLite/vanilla JS/Docker lightweight. Work on feature branches, add
 focused tests, run checks, keep docs/release notes consistent and obtain approval

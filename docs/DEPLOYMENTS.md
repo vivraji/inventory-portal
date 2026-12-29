@@ -7,10 +7,69 @@ timestamps are UTC. Keep backup contents, inventory values and secrets out of Gi
 
 ## Current and prepared versions
 
+- **2026-12-29 source/runtime migration:** Arrakis is the authoritative repository
+  and deployment origin. The mini uses image-only Compose and retains the exact
+  previously running Build 4 image. Daily checked backups and an independent
+  hourly Mac copy are installed. See the migration evidence below and
+  [operations](OPERATIONS.md).
 - Latest verified application: **Build 4**, source commit `8cc7005`, deployed with
   explicit owner approval on 2026-12-03.
 - Before Build 1 there was no displayed application build number. Do not assign
   historical numbers retroactively or confuse a documentation commit with image code.
+
+## Verified source/runtime migration — 2026-12-29
+
+The owner explicitly approved the read-only audit, then implementation including
+backup scheduling, local build setup and the required short portal interruptions.
+
+- Imported the complete clean mini checkout and Git history at `16e0344`, including
+  `feat/bin-lookup` work absent from origin/main. The original private source archive
+  was extracted separately and passed `git fsck --full`; its branch resolved to
+  `16e034430b6ae45ea90c4e4bcca58b245a804285`.
+- Took a stopped-container full backup in
+  `backups/migration-to-mac-20261229T132923Z` and copied it and every existing legacy
+  backup to private Mac storage outside iCloud/Git. Its 218 recorded data/configuration
+  artifacts passed checksums and database integrity/foreign-key checks independently.
+- Preserved the exact image as `inventory-portal:preserved-build4-8cc7005` and saved
+  an independent compressed image archive on Arrakis. Image ID before/after:
+  `sha256:b9ddbf38b27dad4ec44b5004af7f653dbd227cd8d479e4f4a69e86589adeeff6`.
+- Verified isolated recovery locally with the preserved image, then with a fully
+  rebuilt ARM64 image made on Arrakis. Both retained all 101 components, 1,118 units,
+  102 permanent-number ledger entries, three review snapshots and 17 decisions;
+  every referenced photo, static asset, CSV and SSE check passed. Provider keys were
+  absent and container networking was disabled. These counts include two legitimate
+  additions made after the earlier 99-record audit; older counts were not restored.
+- Applied image-only Compose through `ops/mac.py deploy` from Arrakis. Its backup
+  is `backups/managed/20261229T140358Z-pre-deploy-5a70c7`. Build 4, application/static
+  source hashes, database logical state, provider environment and existing data
+  mount/port were preserved. The pre-deployment snapshot was copied/verified on Mac.
+- Removed the mini's development checkout and test dependencies only after recovery
+  verification. Runtime rechecks retained all 197 uploaded files, including six
+  unreferenced retained files; 191 references exist. `.env` hashes matched recovery.
+  The mini's `retirement.json` records the checks; source and Git archives remain
+  independently available on Arrakis. No live data or older backups were removed.
+- Installed and exercised `local.inventory-portal.backup` on the mini and
+  `local.inventory-portal.backup-sync` on Arrakis. Initial scheduled runs exited 0;
+  fresh status and local snapshot checks passed. Retention/corruption/failed-copy
+  tests use disposable databases and mocked Docker operations.
+- Application regressions passed: 55 Python API/release/SSE tests, 22 JavaScript
+  tests and 14 Chromium/WebKit fixture tests. Eight operational tests also passed.
+  Full local ARM64 image creation succeeded with runtime packages captured in
+  `requirements-runtime.lock`. The running mini keeps the original image.
+- Live LAN HTTP and Chromium checks passed at desktop and phone viewport sizes,
+  including read-only details, full-size photos, bin filtering and release notes.
+  Live WebKit navigation reported an offline connection on this Mac; the combined
+  Chromium/WebKit fixture suite passed, but a live Safari/iPhone path is not
+  claimed as verified.
+- The original `.54` SSH alias was stale. Tailscale observed the mini's current LAN
+  endpoint at `10.0.0.52`; HTTP port 8000 there returned 200. Operational SSH uses
+  the already-approved Tailscale address `100.111.66.16`, preserving alias key and
+  host-key checks. No system SSH, Tailscale, route, grant or firewall change was made.
+
+Private recovery root on Arrakis:
+`~/Library/Application Support/InventoryPortal/`. Raw inventory, configuration
+contents, snapshots, diagnostic logs and recovery archives are excluded from Git.
+Application files did not change, so the release manifest remains Build 4.
 
 ## Verified application deployments
 

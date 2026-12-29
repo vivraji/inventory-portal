@@ -1,0 +1,6 @@
+{
+  "ssh_alias": "Mahdi.local",
+  "ssh_address": "100.111.66.16",
+  "runtime_root": "/Users/simba/Workspace/inventory-portal",
+  "remote_docker": "/Applications/Docker.app/Contents/Resources/bin/docker"
+}

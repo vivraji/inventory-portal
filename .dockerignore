@@ -1,0 +1,15 @@
+.git
+.env
+.env.*
+data
+uploads
+backups
+node_modules
+.venv
+venv
+__pycache__
+**/__pycache__
+*.db
+*.db-*
+*.log
+.DS_Store

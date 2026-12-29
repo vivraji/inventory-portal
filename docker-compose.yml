@@ -1,6 +1,6 @@
 services:
   inventory:
-    build: .
+    image: ${PORTAL_IMAGE:?Deploy a tagged image from the source Mac}
     ports:
       - "8000:8000"
     volumes:

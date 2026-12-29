@@ -6,6 +6,18 @@ and [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md) before making changes. Consult
 when establishing what changed or what is running. Inspect
 the code to verify current behavior; planned features are not implemented features.
 
+## Source and runtime ownership
+
+The authoritative checkout is the `inventory-portal` folder under Projects on
+Arrakis. Develop/test/build there and deploy images with `ops/mac.py`; preserve
+all copied Git branches, including work newer than GitHub main. The Mac mini's
+`/Users/simba/Workspace/inventory-portal` is runtime-only: image-based Compose,
+private `.env`, persistent `data/`, backups and installed operational helpers.
+Never recreate a development checkout there or sync this Mac's test data to it.
+Read [operations](docs/OPERATIONS.md) before deployment/backup/recovery work.
+Installed helper copies are runtime artifacts; change their sources here first.
+Existing deployment approval rules remain in effect. No automatic live restore.
+
 ## Product and architecture
 
 Build a professional electronics and microcontroller inventory system hosted on
