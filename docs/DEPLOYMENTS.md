@@ -7,15 +7,68 @@ timestamps are UTC. Keep backup contents, inventory values and secrets out of Gi
 
 ## Current and prepared versions
 
+- **Latest verified runtime, 2026-12-29:** fresh local image
+  `inventory-portal:build4-deploytest-20261229144658-457530c`, deployed from Arrakis
+  and verified before/after an explicit restart. The application remains Build 4;
+  no feature or manifest change was included. See the rebuild evidence below.
 - **2026-12-29 source/runtime migration:** Arrakis is the authoritative repository
-  and deployment origin. The mini uses image-only Compose and retains the exact
-  previously running Build 4 image. Daily checked backups and an independent
+  and deployment origin. The migration initially reused the exact previously
+  running Build 4 image with image-only Compose. Daily checked backups and an independent
   hourly Mac copy are installed. See the migration evidence below and
   [operations](OPERATIONS.md).
-- Latest verified application: **Build 4**, source commit `8cc7005`, deployed with
+- Latest application release: **Build 4**, source commit `8cc7005`, originally deployed with
   explicit owner approval on 2026-12-03.
 - Before Build 1 there was no displayed application build number. Do not assign
   historical numbers retroactively or confuse a documentation commit with image code.
+
+## Verified rebuild and deployment test — 2026-12-29
+
+The owner explicitly approved a fresh image deployment and brief restarts to
+verify the Mac-to-mini workflow before making application changes.
+
+- Built Linux ARM64 on Arrakis from local source commit `457530c`. Packaged
+  application/static hashes matched the canonical checkout. The build manifest
+  remains Build 4 because application files and features did not change.
+- All 99 regression tests passed: 63 Python, 22 JavaScript and 14 Chromium/WebKit
+  fixture tests. The same 63 Python backend/operational tests also passed inside
+  the actual candidate image with disposable databases, mocked providers and
+  networking disabled.
+- Created the verified online pre-test snapshot
+  `backups/managed/20261229T144714Z-pre-deploytest-44f884`, copied it independently
+  to Arrakis, and booted its disposable restored data with the candidate image.
+  Database logical state, every artifact, referenced photos, assets, CSV and SSE
+  passed. The tested copy was discarded; live data was never replaced.
+- Deployed with `ops/mac.py deploy` from Arrakis at **2026-12-29 14:56:18 UTC**.
+  Current image ID:
+  `sha256:a2188d5972e1976c6aec057192707139e86fcb9a31785d011fa0b673f103b1c3`.
+  The previous original image remains retained as
+  `inventory-portal:preserved-build4-8cc7005`, ID
+  `sha256:b9ddbf38b27dad4ec44b5004af7f653dbd227cd8d479e4f4a69e86589adeeff6`.
+- Took another stopped-container snapshot immediately before replacement:
+  `backups/managed/20261229T145613Z-pre-deploy-ea40de`. It was copied and verified on
+  Arrakis. Compressed archives of both the original and new image remain in the
+  private Mac recovery directory.
+- Verified the running image, provider environment/configuration hashes, original
+  persistent data mount, port 8000 and restart policy. Repeated the complete
+  database/artifact/HTTP audit after an explicit restart at **15:00:03 UTC**.
+  All 101 components, 1,118 units, 102 ledger entries, three saved reviews and
+  17 decisions matched their pre-deployment state. All 214 private artifacts,
+  including all 197 uploaded files, retained their hashes. All 191 referenced
+  photos were fetched through the live portal and matched file hashes.
+- Live APIs, all static assets, CSV, SSE, relationship lookup and saved review
+  JSON/HTML reports passed before and after restart. Database integrity and
+  foreign-key checks passed; the mini still has no development checkout.
+- Live Chromium and WebKit each passed at **1440×900** and **390×844**: inventory
+  counts, inventory-number search, category filters, selected comparison,
+  read-only details, full-size/original-size photos, bin lookup and release notes.
+  There were no JavaScript page errors in these checks. The earlier live WebKit
+  offline result was not reproduced. Physical iPhone Safari and live paid AI
+  provider availability were not tested; AI workflows used mocks.
+
+Private audit records are retained on the mini as
+`verification-deploytest-20261229.json` and
+`verification-deploytest-20261229-restart.json`, with independent Mac copies.
+The runtime `release.json` records the image, previous image and recovery snapshot.
 
 ## Verified source/runtime migration — 2026-12-29
 
@@ -55,7 +108,8 @@ backup scheduling, local build setup and the required short portal interruptions
 - Application regressions passed: 55 Python API/release/SSE tests, 22 JavaScript
   tests and 14 Chromium/WebKit fixture tests. Eight operational tests also passed.
   Full local ARM64 image creation succeeded with runtime packages captured in
-  `requirements-runtime.lock`. The running mini keeps the original image.
+  `requirements-runtime.lock`. The migration retained the original running image;
+  the later deployment test above installed the fresh local rebuild.
 - Live LAN HTTP and Chromium checks passed at desktop and phone viewport sizes,
   including read-only details, full-size photos, bin filtering and release notes.
   Live WebKit navigation reported an offline connection on this Mac; the combined

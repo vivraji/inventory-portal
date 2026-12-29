@@ -21,9 +21,14 @@ separate infrastructure task requiring approval; neither is configured here.
 - [Deployment history](docs/DEPLOYMENTS.md): verified deployments and recovery references.
 - [Contributor instructions](AGENTS.md): preservation, tests and approval rules.
 
-The Mac mini runs **Build 4** from application commit `8cc7005`, verified on
-2026-12-03. It includes collapsible category navigation and clickable use case
-references, plus the full-size photo viewer and live open-bin lookup.
+The Mac mini runs **Build 4**, rebuilt from the authoritative local source and
+deployed/verified on 2026-12-29 as
+`inventory-portal:build4-deploytest-20261229144658-457530c`. Its application files
+retain the behavior of application commit `8cc7005`: collapsible category
+navigation, clickable use case references, full-size photos and live open bins.
+The fresh image passed isolated recovery, live Chromium/WebKit desktop/phone
+checks and an explicit restart with inventory, photos and configuration preserved.
+See [deployment evidence](docs/DEPLOYMENTS.md).
 
 Build numbers identify application releases, not individual Docker rebuilds or
 documentation commits. Once deployed, the footer shows the server's packaged build
