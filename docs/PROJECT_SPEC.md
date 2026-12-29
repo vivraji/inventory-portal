@@ -6,14 +6,16 @@ Maintain a professional electronics/microcontroller inventory on the owner's Mac
 mini, usable from Mac and iPhone over the trusted home network. Preserve all
 existing inventory, photographs and local configuration throughout development.
 
-The latest verified deployed application is **Build 5** from commit `77f3dc3`.
-It adds precise visual intake, reviewed quantity merges and cited web/GitHub use
-cases while retaining category navigation, full-size photos and live bin lookup.
+The latest verified deployed application is **Build 6** from commit `cc8311a`.
+It fixes card details/Edit for returning browsers by refreshing the shared script
+URL, and retains Build 5's precise intake, reviewed merges and sourced use cases.
 [Release notes](RELEASE_NOTES.md) describe source changes;
 [deployment history](DEPLOYMENTS.md) records verified runtime updates.
 
-Build 5 was deployed from Arrakis with explicit owner approval on 2026-12-29.
-The deployment history records its current-inventory recovery and live checks.
+Build 6 was deployed from Arrakis with explicit owner approval on 2026-12-29.
+Recovery and live checks verified every saved detail and populated edit field for
+all 106 components across Chromium/WebKit at desktop and phone widths, without
+saving changes. The complete database and retained private files were unchanged.
 
 ## Architecture
 

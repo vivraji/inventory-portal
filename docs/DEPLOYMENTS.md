@@ -8,20 +8,20 @@ timestamps are UTC. Keep backup contents, inventory values and secrets out of Gi
 ## Current and prepared versions
 
 - **Latest verified runtime, 2026-12-29:** fresh local image
-  `inventory-portal:build5-intake-20261229-candidate1`, application commit `77f3dc3`,
-  deployed from Arrakis with explicit owner approval and verified before/after
-  a restart. See the Build 5 evidence below.
+  `inventory-portal:build6-card-details-20261229-candidate1`, application commit
+  `cc8311a`, deployed from Arrakis with explicit owner approval and full live
+  details/Edit checks. See the Build 6 evidence below.
 - **2026-12-29 source/runtime migration:** Arrakis is the authoritative repository
   and deployment origin. The migration initially reused the exact previously
   running Build 4 image with image-only Compose. Daily checked backups and an independent
   hourly Mac copy are installed. See the migration evidence below and
   [operations](OPERATIONS.md).
-- Latest application release: **Build 5**, deployed with explicit owner approval
-  on 2026-12-29. The previous Build 4 image is retained for recovery.
+- Latest application release: **Build 6**, deployed with explicit owner approval
+  on 2026-12-29. Previous Build 5 and Build 4 images are retained for recovery.
 - Before Build 1 there was no displayed application build number. Do not assign
   historical numbers retroactively or confuse a documentation commit with image code.
 
-## Prepared Build 6 card-details fix — 2026-12-29 (not deployed)
+## Verified Build 6 card-details fix — 2026-12-29
 
 The owner reported missing card details and Edit component after Build 5. That
 release added `componentCatalog` to the shared comparison script and used it in
@@ -30,9 +30,10 @@ Returning browsers could therefore use the previous script and fail before
 opening the details dialog. Initial live checks covered fresh sessions and photo
 viewing; they did not exercise the Edit action or the cached-upgrade path.
 
-- The locally prepared fix changes the script URL to `compare.js?v=3`; application
+- The fix changes the script URL to `compare.js?v=3`; application
   API/database code is identical to Build 5. No data migration or restoration is
-  part of this fix. Production remains Build 5 until explicit deployment approval.
+  part of this fix. The owner explicitly approved deployment with a fresh backup
+  and live verification after reviewing the prepared fix.
 - Added a preserved Build 4 script fixture and Chromium/WebKit upgrade regressions
   at desktop/phone widths. They fail before the fix and pass after it, checking
   every original detail and populated edit-form field without API writes.
@@ -44,9 +45,31 @@ viewing; they did not exercise the Edit action or the cached-upgrade path.
 - An offline disposable run of the actual candidate verified Build 6 metadata,
   the new script URL, required helper and Edit action. Packaged source matched
   the canonical checkout; no provider calls or live storage were used.
-- Candidate: `inventory-portal:build6-card-details-20261229-candidate1`, Linux ARM64,
+- Released image: `inventory-portal:build6-card-details-20261229-candidate1`, Linux ARM64,
   image ID `sha256:aa53f67de85419e0a231004e21aace267b962b3c0f72848f367e238a83d047ba`.
   Source manifest: `2aa05922bfa21a6cfee7f04f0049dc508b5f93150716b8bb54d0d8c5f6e4e17a`.
+- Before replacement, independently copied/verified current-inventory snapshot
+  `backups/managed/20261229T181454Z-pre-build6-validation-6aea14` to Arrakis and
+  booted Build 6 against a disposable copy without network/provider keys. The
+  entire database was unchanged; all 201 primary photo references, static assets,
+  CSV and SSE passed.
+- Deployed at **2026-12-29 18:21:06 UTC** with another consistent stopped-container
+  snapshot, `backups/managed/20261229T182030Z-pre-deploy-eed76e`. The complete database
+  fingerprint remained identical, with no schema additions: 106 components, 1139
+  units, 107 ledger rows, 3 reviews and 17 decisions. All 207 retained photo files,
+  all 224 private non-database artifacts and the private configuration matched.
+  The previous Build 5 image remains retained, ID
+  `sha256:9c705c44d726b35ff95587c33c9da5ec0d4bda20433585a7c709fc11e3fd3c2e`.
+- Live Chromium and WebKit checked **every one of the 106 entries**, at 1440px
+  desktop and 390px phone widths. Each card opened, all displayed fields matched
+  saved values, and Edit component loaded every editable field correctly.
+  Serving the previous script at its old URL confirmed that Build 6 bypassed it.
+  Release notes passed; non-GET API requests were blocked throughout.
+- Final preservation/HTTP check passed at **18:22:40 UTC**: exact database/private
+  file preservation, source/image match, all primary photo references, every static
+  asset, CSV and SSE. Private evidence is retained in mini `build6-verification.json`
+  and Mac `recovery/build6-live-verification.json`. Existing browser tabs need one
+  ordinary reload to use the corrected script URL.
 
 ## Verified Build 5 deployment — 2026-12-29
 

@@ -21,20 +21,21 @@ separate infrastructure task requiring approval; neither is configured here.
 - [Deployment history](docs/DEPLOYMENTS.md): verified deployments and recovery references.
 - [Contributor instructions](AGENTS.md): preservation, tests and approval rules.
 
-The Mac mini runs **Build 5**, built from the authoritative local source at
-`77f3dc3` and deployed with owner approval on 2026-12-29 as
-`inventory-portal:build5-intake-20261229-candidate1`. It adds precise visual intake,
+The Mac mini runs **Build 6**, built from the authoritative local source at
+`cc8311a` and deployed with owner approval on 2026-12-29 as
+`inventory-portal:build6-card-details-20261229-candidate1`. It retains precise visual intake,
 reviewed exact-match stock merges, retained manufacturer references, sourced use
 cases, a reordered form and a top release-notes build link. Recovery of a fresh
 106-component backup and live Chromium/WebKit desktop/phone checks passed;
 every original database value, retained photo and provider setting was preserved.
 See [deployment evidence](docs/DEPLOYMENTS.md).
 
-**Build 6 is prepared locally, awaiting deployment approval.** It corrects a
-Build 5 script cache-version mistake that can prevent returning browsers from
-opening card details and Edit component. Fresh-browser checks did not expose
-this upgrade case. New Chromium/WebKit tests verify all details and edit values
-with the previous shared script cached. No inventory or schema change is required.
+Build 6 corrects the Build 5 script cache-version mistake that could prevent
+returning browsers from opening card details and Edit component. Cached-upgrade
+regressions now cover both browsers. Live checks opened all 106 saved components
+and verified every detail and populated edit field at desktop and phone widths.
+The complete database, all photos and private configuration remained unchanged.
+Reload an existing portal tab once to load the corrected script URL.
 
 Build numbers identify application releases, not individual Docker rebuilds or
 documentation commits. Once deployed, the footer shows the server's packaged build
