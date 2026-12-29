@@ -8,30 +8,29 @@ timestamps are UTC. Keep backup contents, inventory values and secrets out of Gi
 ## Current and prepared versions
 
 - **Latest verified runtime, 2026-12-29:** fresh local image
-  `inventory-portal:build4-deploytest-20261229144658-457530c`, deployed from Arrakis
-  and verified before/after an explicit restart. The application remains Build 4;
-  no feature or manifest change was included. See the rebuild evidence below.
+  `inventory-portal:build5-intake-20261229-candidate1`, application commit `77f3dc3`,
+  deployed from Arrakis with explicit owner approval and verified before/after
+  a restart. See the Build 5 evidence below.
 - **2026-12-29 source/runtime migration:** Arrakis is the authoritative repository
   and deployment origin. The migration initially reused the exact previously
   running Build 4 image with image-only Compose. Daily checked backups and an independent
   hourly Mac copy are installed. See the migration evidence below and
   [operations](OPERATIONS.md).
-- Latest application release: **Build 4**, source commit `8cc7005`, originally deployed with
-  explicit owner approval on 2026-12-03.
+- Latest application release: **Build 5**, deployed with explicit owner approval
+  on 2026-12-29. The previous Build 4 image is retained for recovery.
 - Before Build 1 there was no displayed application build number. Do not assign
   historical numbers retroactively or confuse a documentation commit with image code.
 
-## Prepared Build 5 — 2026-12-29 (not deployed)
+## Verified Build 5 deployment — 2026-12-29
 
-Owner approval covered local implementation, inspection, testing and a candidate
-build. It did not approve a production change. The mini remains on the verified
-Build 4 image below; installed operational helpers have not been replaced.
-Read-only live totals checked after the owner's correction: **106 components,
-1139 units**. The 101-component recovery fixture below is an earlier snapshot,
-not the current inventory baseline. Deployment must take a fresh live snapshot
-and verify against that snapshot; never restore this older fixture to production.
+After reviewing the locally tested candidate, the owner explicitly approved
+deployment with a fresh backup and live verification. The live baseline was
+**106 components, 1139 units**; the earlier 101-component test snapshot was never
+restored to production. Installed deployment/backup helpers on both Macs now match
+canonical source, with their previous copies retained privately.
 
-- Candidate: `inventory-portal:build5-intake-20261229-candidate1`, Linux ARM64,
+- Released image: `inventory-portal:build5-intake-20261229-candidate1`, Linux ARM64,
+  image ID `sha256:9c705c44d726b35ff95587c33c9da5ec0d4bda20433585a7c709fc11e3fd3c2e`,
   image config ID `sha256:1c7feb481d74203f8dc00f28c013f1107614ec14681843a07103489021bba5b4`.
   Packaged application source manifest:
   `b59bfbd0d2677138e22aa75aaebf7ab3579856538d0dae1b8b923941b4345a80`.
@@ -44,22 +43,37 @@ and verify against that snapshot; never restore this older fixture to production
   All 87 Python tests also passed inside the actual candidate image. The first
   image test invocation omitted README/AGENTS fixtures and failed only its
   documentation-link check; adding those read-only fixtures resolved it.
-- Booted the actual candidate without external networking or provider keys using
-  a disposable copy of private snapshot
-  `backups/managed/20261229T145613Z-pre-deploy-ea40de`. Preserved every original
-  column definition, row and value: 101 components, 1118 units, 102 inventory-number
-  rows, 3 saved reviews and 17 pair decisions. All private non-database file hashes
-  matched; all 191 primary photo references loaded. Static assets matched, CSV
-  exported all records and SSE delivered its initial event. The source snapshot
-  and live database were never mounted for writes.
+- Created an online current-inventory snapshot
+  `backups/managed/20261229T174014Z-pre-build5-validation-b1ff7e`, independently
+  copied/verified it on Arrakis, then booted the actual image against a disposable
+  copy with networking disabled and no provider keys. Every original column and
+  value survived: 106 components, 1139 units, 107 inventory-number rows, 3 saved
+  reviews and 17 decisions. All private artifact hashes matched and all 201 primary
+  photo references loaded; static assets, CSV and SSE passed. The snapshot and
+  live database were never mounted for writes by this recovery test.
+- Deployed from Arrakis at **2026-12-29 17:48:57 UTC** after taking another
+  consistent stopped-container snapshot:
+  `backups/managed/20261229T174818Z-pre-deploy-715a96`. The previous image
+  `inventory-portal:build4-deploytest-20261229144658-457530c`, ID
+  `sha256:a2188d5972e1976c6aec057192707139e86fcb9a31785d011fa0b673f103b1c3`,
+  remains retained. Every original DB value, all 207 retained photos and provider
+  settings matched the final pre-deployment backup; live data was never replaced.
+- Live Chromium and WebKit passed at 1440px desktop and 390px phone widths:
+  Build 5 badge/release notes, current totals, inventory-number search, read-only
+  details/full-size photo viewing and Add Component layout/controls. These checks
+  blocked every non-GET API request and made no inventory changes or paid calls.
+- Explicit restart verification passed at **17:50:27 UTC**. The complete database
+  logical fingerprint and provider settings remained identical; 224 non-database
+  private artifacts matched the final backup. Packaged source/image, all 201 primary
+  photo references, every static file, CSV and SSE passed again. Private evidence
+  is in mini `build5-verification.json` and Mac
+  `recovery/build5-live-verification.json` under Application Support/InventoryPortal.
 - Migration added only `components.catalog_data` and empty `intake_reviews` /
   `merge_events`. Whole-schema logical hash changed as expected; original-field
   projection matched. Private recovery report:
   `recovery/restore-verification.json` under the Mac's Application Support folder.
 - Real paid provider/search availability, image recognition accuracy and physical
   iPhone camera behavior remain unverified. No real provider calls were made.
-  Explicit owner approval is still required to install updated helper copies,
-  take a fresh pre-deployment backup and replace/restart the live container.
 
 ## Verified rebuild and deployment test — 2026-12-29
 

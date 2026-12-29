@@ -70,8 +70,9 @@ only Build 5's exact additive metadata column and initially empty intake/merge
 tables; it still requires every original column definition, row and value to
 match. A whole-database hash can change during this schema migration, so record
 both original-data preservation and full-schema equality. Unexpected schema or
-data changes fail verification. Install helpers only with deployment approval;
-the local feature preparation does not update installed mini/Mac copies.
+data changes fail verification. Install helpers only with deployment approval.
+The installed mini/Mac copies were upgraded from canonical source during the
+approved Build 5 deployment; their previous versions were retained privately.
 
 Initial migration reuses `inventory-portal:preserved-build4-8cc7005`, the exact
 previous running image. `requirements-runtime.lock` captures that runtime's

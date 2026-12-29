@@ -6,14 +6,14 @@ Maintain a professional electronics/microcontroller inventory on the owner's Mac
 mini, usable from Mac and iPhone over the trusted home network. Preserve all
 existing inventory, photographs and local configuration throughout development.
 
-The latest verified deployed application is **Build 4** from commit `8cc7005`.
-It includes a collapsible category list, linked use case references, the
-full-size photo viewer, live bin lookup and portal release notes.
+The latest verified deployed application is **Build 5** from commit `77f3dc3`.
+It adds precise visual intake, reviewed quantity merges and cited web/GitHub use
+cases while retaining category navigation, full-size photos and live bin lookup.
 [Release notes](RELEASE_NOTES.md) describe source changes;
 [deployment history](DEPLOYMENTS.md) records verified runtime updates.
 
-Build 5 is implemented locally, awaiting explicit deployment approval. Its
-contracts are described below; this is not evidence that production runs Build 5.
+Build 5 was deployed from Arrakis with explicit owner approval on 2026-12-29.
+The deployment history records its current-inventory recovery and live checks.
 
 ## Architecture
 
@@ -41,7 +41,7 @@ Build 5 adds `components.catalog_data TEXT NOT NULL DEFAULT '{}'`, `intake_revie
 and `merge_events`, preserving all original columns and values. Metadata holds
 identity, observed evidence, original labels, reference photos and researched sources.
 
-## Build 5 candidate contracts
+## Build 5 contracts
 
 - The new explicit intake action retains original photos and labels, identifies
   the draft, scans catalog identity metadata and visually reviews up to 16

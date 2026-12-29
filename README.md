@@ -21,19 +21,14 @@ separate infrastructure task requiring approval; neither is configured here.
 - [Deployment history](docs/DEPLOYMENTS.md): verified deployments and recovery references.
 - [Contributor instructions](AGENTS.md): preservation, tests and approval rules.
 
-The Mac mini runs **Build 4**, rebuilt from the authoritative local source and
-deployed/verified on 2026-12-29 as
-`inventory-portal:build4-deploytest-20261229144658-457530c`. Its application files
-retain the behavior of application commit `8cc7005`: collapsible category
-navigation, clickable use case references, full-size photos and live open bins.
-The fresh image passed isolated recovery, live Chromium/WebKit desktop/phone
-checks and an explicit restart with inventory, photos and configuration preserved.
+The Mac mini runs **Build 5**, built from the authoritative local source at
+`77f3dc3` and deployed with owner approval on 2026-12-29 as
+`inventory-portal:build5-intake-20261229-candidate1`. It adds precise visual intake,
+reviewed exact-match stock merges, retained manufacturer references, sourced use
+cases, a reordered form and a top release-notes build link. Recovery of a fresh
+106-component backup and live Chromium/WebKit desktop/phone checks passed;
+every original database value, retained photo and provider setting was preserved.
 See [deployment evidence](docs/DEPLOYMENTS.md).
-
-**Build 5 is prepared locally and awaits deployment approval.** It adds precise
-visual intake, reviewed exact-match stock merges, retained manufacturer references
-and sourced use-case research. The behavior below describes that candidate;
-production continues to run Build 4 until an approved deployment is verified.
 
 Build numbers identify application releases, not individual Docker rebuilds or
 documentation commits. Once deployed, the footer shows the server's packaged build
