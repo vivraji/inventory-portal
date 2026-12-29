@@ -48,7 +48,7 @@ window.intake = (() => {
             const title={exact:'Exact model match',related:'Related · different variant',different:'Different component',uncertain:'Needs more evidence'}[finding.classification];
             const confidence=finding.confidence==='unknown'?'Confidence not established':finding.confidence+' confidence';
             card.append(node('strong',title+(finding.classification==='different'?' · excluded':' · '+confidence)),node('h4',saved.inventory_number+' · '+saved.name));
-            card.append(node('p','Stored at '+(saved.location||'Unassigned')+' · '+saved.quantity+' units currently on hand.'));
+            card.append(node('p','Storage recorded in this review: '+(saved.location||'Unassigned')+' · '+saved.quantity+' units.'));
             card.append(node('p',finding.reason));
             for(const opinion of finding.provider_findings||[])if(opinion.status!=='ok')card.append(node('p',opinion.provider+': '+(opinion.message||(opinion.error==='ValidationError'?'Invalid comparison response; review incomplete.':'Review unavailable ('+(opinion.error||'unknown error')+').')),'evidence-warning'));
             const evidence=node('details',undefined,'comparison-evidence');evidence.append(node('summary','Evidence, differences and reviewer findings'));
@@ -63,7 +63,7 @@ window.intake = (() => {
         }
         for(const finding of review.matches)renderFinding(finding,box);
         if(!review.matches.length)box.append(node('p','No confirmed exact or related match was found. Review the identification and save a new entry.'));
-        if(review.unresolved?.length){const section=node('section');section.append(node('h4','Unresolved comparisons · not confirmed matches'));for(const finding of review.unresolved)renderFinding(finding,section);box.append(section)}
+        if(review.unresolved?.length){const section=node('details',undefined,'unresolved-comparisons');section.append(node('summary','Unresolved comparisons · not confirmed matches'));for(const finding of review.unresolved)renderFinding(finding,section);box.append(section)}
         if(review.rejected?.length){const section=node('details',undefined,'rejected-comparisons');section.append(node('summary','Excluded comparisons ('+review.rejected.length+') · different components'));for(const finding of review.rejected)renderFinding(finding,section);box.append(section)}
         if(review.excluded?.length){const section=node('details');section.append(node('summary','Excluded by identifying evidence ('+review.excluded.length+')'));for(const item of review.excluded)section.append(node('p',item.inventory_number+' · '+item.reason));box.append(section)}
         const separate=node('button',review.matches.length||review.unresolved?.length?'Save as a separate entry':'Save new component','btn');separate.type='button';separate.onclick=event=>{separateKey=key(componentDraft());save(event,true)};box.append(separate);

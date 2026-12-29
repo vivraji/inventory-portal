@@ -415,7 +415,7 @@ def similar_components(con, values, exclude_id=''):
 
 @lru_cache(maxsize=1)
 def similarity_relationships(records):
-    rows = [dict(zip(['id','name','model','inventory_number','catalog_data','location','quantity'],record)) for record in records]
+    rows = [dict(zip(['id','name','model','inventory_number','catalog_data','location','quantity','category'],record)) for record in records]
     links = {row['id']:[] for row in rows}
     for index,left in enumerate(rows):
         for right in rows[index+1:]:
@@ -433,7 +433,7 @@ def component_relationships():
         rows = con.execute(COMPONENT_SELECT + ' ORDER BY c.id').fetchall()
         decisions = load_similarity_decisions(con)
     if not decisions:
-        records = tuple((row['id'],row['name'],row['model'],row['inventory_number'],row['catalog_data'],row['location'],row['quantity']) for row in rows)
+        records = tuple((row['id'],row['name'],row['model'],row['inventory_number'],row['catalog_data'],row['location'],row['quantity'],row['category']) for row in rows)
         return similarity_relationships(records)
     links = {row['id']:[] for row in rows}
     for index,left in enumerate(rows):

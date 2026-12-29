@@ -225,5 +225,27 @@ class IntakeTests(unittest.TestCase):
         self.assertEqual(review['matches'],[]);self.assertEqual(review['rejected'][0]['classification'],'different')
         self.assertFalse(review['rejected'][0]['can_merge']);self.assertEqual(self.current()['quantity'],3)
 
+    def test_medium_confidence_related_result_is_not_listed_as_a_match(self):
+        original=self.fake_ai
+        async def reply(system,prompt,model,images=(),audit=None):
+            value,provider=await original(system,prompt,model,images,audit)
+            if model is self.module.intel.MatchFindings:
+                for match in value.matches:match.classification='related';match.confidence='medium'
+            return value,provider
+        self.mock_ai.side_effect=reply
+        review,_=self.review()
+        self.assertEqual(review['matches'],[]);self.assertEqual(len(review['unresolved']),1)
+        self.assertEqual(review['unresolved'][0]['confidence'],'unknown');self.assertFalse(review['unresolved'][0]['can_merge'])
+        self.assertEqual(self.current()['quantity'],3)
+
+    def test_relationship_cache_keeps_category_evidence_and_invalidates_on_change(self):
+        first=self.create({'name':'Unidentified module','category':'Display Modules'})
+        second=self.create({'name':'Unidentified module','category':'Distance Sensors'})
+        links=self.client.get('/api/components/relationships').json()
+        self.assertNotIn(second['id'],[c['id'] for c in links[first['id']]])
+        self.client.put('/api/components/'+second['id'],params={'allow_similar':True},json={**second,'category':'Display Modules'})
+        links=self.client.get('/api/components/relationships').json()
+        self.assertIn(second['id'],[c['id'] for c in links[first['id']]])
+
 
 if __name__=='__main__':unittest.main()

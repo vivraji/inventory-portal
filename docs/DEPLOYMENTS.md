@@ -43,7 +43,7 @@ rewritten during this investigation; the captured evidence stays private.
   rejected results have separate UI sections; rejected comparisons are collapsed.
   Latest completed drafts can be recovered without another AI charge. Already
   merged arrivals cannot add stock a second time.
-- All **149 checks passed**: 101 Python, 24 JavaScript, 22 fixture-browser checks
+- All **152 checks passed**: 104 Python, 24 JavaScript, 22 fixture-browser checks
   and 2 full HTTP browser workflows in Chromium/WebKit. The HTTP tests use the
   real API, database, uploads, recovery and merge transactions in temporary
   storage; only provider responses are mocked. Existing details/Edit tests pass.
@@ -51,13 +51,20 @@ rewritten during this investigation; the captured evidence stays private.
   actual candidate image: zero positive matches, one different/excluded item,
   confidence not established, merge blocked, failed reviewer explicit, raw saved
   history unchanged, and draft recovery successful. No new paid calls or live
-  inventory writes occurred. All 101 Python checks also passed inside the image.
-- Candidate: `inventory-portal:build7-conservative-matching-20261229-candidate2`,
-  image ID `sha256:a081248edab8117d68d765b5bdc0cca3ae1d4f34babf70529592b5701a898dcc`.
-  Source manifest: `1a0d6b36ec078c105c07f66e4e9c8bcc03cb8e2dc767fa2a294da6ff0f16f34a`.
-  Candidate 1 was not deployed. The final candidate includes recovered-control
-  and weakest-reviewer-confidence corrections found during verification.
-- Production remains Build 6. Explicit deployment approval is still required;
+  inventory writes occurred. All 104 Python checks also passed inside the image.
+- Final candidate: `inventory-portal:build7-conservative-matching-20261229-candidate4`,
+  image ID `sha256:ac417a3575e89c4a9a9128714d39e71b9d5f73b38481d32c3351f71b16c5ddae`.
+  Source manifest: `b49af4f6806a273fd0bd7e57e7a1b1b4014da64b460bb5f15628f267b424841f`.
+  Earlier candidates were not deployed. The final candidate includes the owner's
+  high-confidence-only requirement, collapsed unresolved findings, safe snapshot
+  labels and category evidence in relationship-cache keys.
+- The owner approved deployment with a fresh backup and live verification.
+  The fresh `20261229T191138Z-pre-build7-validation-793006` snapshot was copied and
+  verified on Arrakis. Its isolated Build 7 recovery passed with the complete
+  database unchanged: 107 components, 1144 units, five intake reviews, all private
+  artifacts and referenced photos intact. Dashboard relationships completed in
+  3.052 seconds; the saved incident was excluded and draft recovery passed without
+  provider calls. Production remains Build 6 until the approved replacement;
   deployment must use a fresh live backup, preserve all current inventory and
   history, and verify the corrected saved review read-only on the mini. Real-world
   recognition accuracy is not established by mocked regression checks. The old

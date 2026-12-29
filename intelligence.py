@@ -147,16 +147,22 @@ def specification_key(field, value):
     return key(value)
 
 
+def generic_identifier(value):
+    value = key(value)
+    return value in {'','board','module','devkit','mini','supermini','developmentboard','generic','unknown','sensor','other','none','na','esp32'} or bool(
+        re.fullmatch(r'(?:dual)?(?:lm393|lm358|ne555)(?:(?:comparator|opamp|timer|module|board|sensor|breakout|chip|ic))*', value))
+
+
 def exact_anchor(incoming, existing, existing_identity):
     left = catalog(incoming.get('catalog_data')).get('identity', {})
     right = existing_identity
     a, b = key(left.get('board', '')), key(right.get('board', ''))
     generic = {'board','module','devkit','mini','supermini','developmentboard','generic','unknown','esp32','lm393','lm358','ne555'} | chip_variants(incoming) | chip_variants(existing)
-    if a and b and a not in generic and b not in generic and a == b:
+    if a and b and a not in generic and b not in generic and not generic_identifier(a) and a == b:
         return True
     a, b = key(incoming.get('model','')), key(existing.get('model',''))
     generic |= chip_variants(incoming) | chip_variants(existing) | {'esp32','lm393','lm358','ne555'}
-    return bool(a and a == b and a not in generic and len(a) >= 5)
+    return bool(a and a == b and a not in generic and not generic_identifier(a) and len(a) >= 5)
 
 
 def chip_variants(record):
@@ -244,7 +250,7 @@ def related_anchor(left, right):
     ia, ib = catalog(left.get('catalog_data')).get('identity', {}), catalog(right.get('catalog_data')).get('identity', {})
     for first, second in [(left.get('model'), right.get('model')), (ia.get('board'), ib.get('board'))]:
         value = key(first)
-        if value and value == key(second) and len(value) >= 5 and value not in {'unknown','generic','module','sensor','esp32','lm393','lm358','ne555','board','developmentboard'}:
+        if value and value == key(second) and len(value) >= 5 and not generic_identifier(value):
             return True
     return False
 
@@ -361,9 +367,9 @@ def evaluate_finding(incoming, target, finding, opinions=()):
     elif original == 'exact' and guard == 'related':
         data['classification'] = 'related'
         data['decision_reasons'].extend(differences)
-    if data['classification'] in ('exact','related') and data['confidence'] in ('unknown','low'):
+    if data['classification'] in ('exact','related') and data['confidence'] != 'high':
         data['classification'] = 'uncertain'
-        data['decision_reasons'].append('Reviewer confidence is insufficient to confirm a relationship.')
+        data['decision_reasons'].append('High confidence is required to list an exact or related match.')
     # Check each independent identity without overwriting saved evidence.
     if data['classification'] == 'exact':
         for opinion in valid:

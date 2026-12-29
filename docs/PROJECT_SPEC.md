@@ -48,7 +48,9 @@ identity, observed evidence, original labels, reference photos and researched so
 Build 7 is prepared but not deployed. Its stricter matching policy treats known
 different functions as different, requires positive shared-function/family evidence
 for related findings, never promotes negative/uncertain reviewer verdicts, and caps
-confidence at the weakest reviewer. Failed/disputed comparisons cannot merge or
+confidence at the weakest reviewer. Only high-confidence exact/related findings
+are listed as matches; medium/low findings remain collapsed and unresolved.
+Failed/disputed comparisons cannot merge or
 appear as confirmed matches. Different and unresolved results have separate UI
 sections. Read-only projection applies current rules to old saved reviews while
 retaining their stored audit payloads. The merge endpoint applies the same policy

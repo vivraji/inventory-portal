@@ -41,8 +41,9 @@ Reload an existing portal tab once to load the corrected script URL.
 matching error that could overwrite a negative/incomplete AI finding with a
 confident related label. Different functions are excluded; differences alone do
 not prove a shared family. Failed/disagreeing reviews remain unconfirmed and
-combined confidence cannot exceed the weaker reviewer. Excluded and unresolved
-comparisons are separated from likely matches, with failures shown explicitly.
+combined confidence cannot exceed the weaker reviewer. Only high-confidence exact
+or related results appear as matches. Excluded and unresolved comparisons are
+collapsed separately, with failures shown explicitly when inspected.
 Saved reviews are re-evaluated without new AI calls or rewriting their original
 evidence. **Recover last comparison · no AI charge** restores the latest completed
 draft; a merged arrival cannot add quantity twice. Conflicting metadata is flagged

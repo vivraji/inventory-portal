@@ -329,6 +329,7 @@ for (const [name,engine] of Object.entries({chromium,webkit})) {
             assert.equal(await page.locator('.similarity-links').count(),2);
             await page.locator('.similarity-links summary').nth(0).click();
             const forward=page.locator('.similarity-links a[href="#component=two"]');
+            await forward.waitFor({state:'visible'});
             assert.match(await forward.innerText(),/INV-000002/);
             await forward.click();await page.locator('#componentDetails').waitFor({state:'visible'});
             assert.equal(await page.locator('#componentDetails .inventory-number').innerText(),'INV-000002');

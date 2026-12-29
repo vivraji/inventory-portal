@@ -45,7 +45,8 @@ provider web-search results, never invented model URLs. Routine tests mock all c
 
 Build 7 matching policy: differences only disqualify an exact match; they never
 establish a family relationship. Preserve negative/uncertain provider findings,
-cap combined confidence at the weakest reviewer, and never promote incomplete
+cap combined confidence at the weakest reviewer, list positive matches only at
+high confidence, and never promote incomplete
 independent reviews to positive matches. Known different functions stay different.
 Keep unresolved/rejected results outside confirmed matches. Re-evaluate saved
 reviews on read/merge without rewriting their original evidence or charging AI.

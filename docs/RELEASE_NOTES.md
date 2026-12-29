@@ -14,7 +14,7 @@ Date: 2026-12-29
 - Exclude different component functions, such as LiDAR assemblies and LCD displays. Specification differences alone no longer establish a related product family.
 - Prevent rules from promoting different or uncertain AI verdicts into positive matches. Failed/disagreeing reviewers cannot produce a confident related or exact result; retain each provider's original findings.
 - Flag conflicting saved/photo identity evidence and require a specific matching board or SKU for exact merges; generic chip numbers and partial board names are insufficient.
-- Separate confirmed matches, unresolved comparisons and collapsed exclusions. Show reviewer failures explicitly instead of describing incomplete evidence as high-confidence similarity.
+- Show only high-confidence exact/related results in the main match list. Collapse unresolved and excluded comparisons, and show reviewer failures explicitly instead of describing incomplete evidence as high-confidence similarity.
 - Re-evaluate saved reviews with current rules without changing original audit history or making AI calls. Recover the latest completed draft without another charge; already-merged arrivals cannot add stock again.
 - Add regression matrices for different functions, reviewer failures/disagreements, saved verdict correction, exact-match controls, browser presentation and recovery.
 

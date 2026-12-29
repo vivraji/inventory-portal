@@ -94,7 +94,15 @@ class MatchingPolicyTests(unittest.TestCase):
         for confidence in ('unknown','low','medium'):
             result=intel.evaluate_finding(left,right,finding('related'),[opinion('related'),opinion('related','openai',confidence=confidence)])
             self.assertNotEqual(result['confidence'],'high')
-            self.assertEqual(result['classification'],'related' if confidence=='medium' else 'uncertain')
+            self.assertEqual(result['classification'],'uncertain')
+
+    def test_generic_support_ic_labels_are_not_a_specific_product_identifier(self):
+        left={**record('Unmarked enclosure'),'model':'LM393 comparator module'}
+        right={**record('Unmarked board'),'model':'LM393 comparator module'}
+        self.assertFalse(intel.related_anchor(left,right))
+        self.assertFalse(intel.exact_anchor(left,right,{'board':'LM393 comparator module'}))
+        result=intel.evaluate_finding(left,right,finding('related'))
+        self.assertEqual(result['classification'],'uncertain');self.assertFalse(result['can_merge'])
 
 
 if __name__=='__main__':unittest.main()

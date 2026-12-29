@@ -78,7 +78,10 @@ for(const [name,engine] of Object.entries({chromium,webkit})){
      assert.match(await page.locator('.rejected-comparisons').innerText(),/Invalid comparison response/);
     }else{
      assert.match(text,/Unresolved comparisons · not confirmed matches/);
-     assert.match(text,/Confidence not established/);assert.match(text,/Invalid comparison response/);
+     assert.equal(await page.locator('.unresolved-comparisons').evaluate(el=>el.open),false);
+     await page.locator('.unresolved-comparisons > summary').click();
+     const unresolved=await page.locator('.unresolved-comparisons').innerText();
+     assert.match(unresolved,/Confidence not established/);assert.match(unresolved,/Invalid comparison response/);
     }
     const before=await page.locator('#form [name=name]').inputValue();
     await page.evaluate(()=>closeForm());await page.getByRole('button',{name:'＋ Add component'}).click();
@@ -106,7 +109,7 @@ for(const [name,engine] of Object.entries({chromium,webkit})){
    await page.getByRole('button',{name:'Recover last comparison · no AI charge'}).click();
    await page.waitForFunction(()=>document.getElementById('intakeStatus').textContent.includes('Saved comparison recovered'));
    assert.equal(f.stats().reviewCalls,1);
-   assert.match(await page.locator('#intakeResults').innerText(),/Stored at A-1A.1 · 3 units/);
+   assert.match(await page.locator('#intakeResults').innerText(),/Storage recorded in this review: A-1A.1 · 3 units/);
    await page.getByRole('button',{name:/Preview merge/}).click();await page.locator('#mergePreview[open]').waitFor();
    assert.match(await page.locator('#mergePreviewContent').innerText(),/3 existing \+ 2 incoming = 5 units/);
    assert.equal(await page.locator('#confirmMerge').isDisabled(),true);await page.locator('#mergeMove').check();
