@@ -21,6 +21,33 @@ timestamps are UTC. Keep backup contents, inventory values and secrets out of Gi
 - Before Build 1 there was no displayed application build number. Do not assign
   historical numbers retroactively or confuse a documentation commit with image code.
 
+## Prepared Build 6 card-details fix — 2026-12-29 (not deployed)
+
+The owner reported missing card details and Edit component after Build 5. That
+release added `componentCatalog` to the shared comparison script and used it in
+card details, but left the script URL at `compare.js?v=2`, the same as Build 4.
+Returning browsers could therefore use the previous script and fail before
+opening the details dialog. Initial live checks covered fresh sessions and photo
+viewing; they did not exercise the Edit action or the cached-upgrade path.
+
+- The locally prepared fix changes the script URL to `compare.js?v=3`; application
+  API/database code is identical to Build 5. No data migration or restoration is
+  part of this fix. Production remains Build 5 until explicit deployment approval.
+- Added a preserved Build 4 script fixture and Chromium/WebKit upgrade regressions
+  at desktop/phone widths. They fail before the fix and pass after it, checking
+  every original detail and populated edit-form field without API writes.
+- All 131 checks pass: 87 Python, 24 JavaScript and 20 browser tests.
+- Read-only live checks reproduced the failure with the previous script in both
+  engines (`componentCatalog` missing), while fresh sessions displayed every
+  saved detail and opened the correctly populated edit form. All non-GET API
+  requests were blocked. The data was present throughout.
+- An offline disposable run of the actual candidate verified Build 6 metadata,
+  the new script URL, required helper and Edit action. Packaged source matched
+  the canonical checkout; no provider calls or live storage were used.
+- Candidate: `inventory-portal:build6-card-details-20261229-candidate1`, Linux ARM64,
+  image ID `sha256:aa53f67de85419e0a231004e21aace267b962b3c0f72848f367e238a83d047ba`.
+  Source manifest: `2aa05922bfa21a6cfee7f04f0049dc508b5f93150716b8bb54d0d8c5f6e4e17a`.
+
 ## Verified Build 5 deployment — 2026-12-29
 
 After reviewing the locally tested candidate, the owner explicitly approved

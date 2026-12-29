@@ -12,9 +12,14 @@ const component = {id:'fixture', inventory_number:'INV-000001', name:'Component'
     location:'Storage'.repeat(16), quantity:1, min_quantity:1, image:'', image_back:''};
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR4nGMImXCCJMQwqmFUw/DVAAAVcawQr3EqRwAAAABJRU5ErkJggg==','base64');
 
-async function fixtureServer(onEvents) {
+async function fixtureServer(onEvents, staleCompare = false) {
     const server = http.createServer(async (request,response) => {
-        const pathname = new URL(request.url,'http://localhost').pathname;
+        const url = new URL(request.url,'http://localhost'), pathname = url.pathname;
+        if (staleCompare && pathname === '/static/compare.js' && url.searchParams.get('v') === '2') {
+            response.writeHead(200,{'content-type':'text/javascript'});
+            response.end(await fs.readFile(path.join(__dirname,'fixtures/compare-build4.js')));
+            return;
+        }
         if (pathname === '/api/events' && onEvents) return onEvents(response);
         const file = pathname === '/' ? path.join(root,'index.html') : pathname === '/release-notes' ? path.join(root,'release-notes.html') : path.resolve(root,'.' + pathname.replace(/^\/static/,''));
         if (!file.startsWith(root + path.sep)) { response.writeHead(404).end();return; }
@@ -62,6 +67,46 @@ async function assertFits(page, modal = false) {
 }
 
 for (const [name,engine] of Object.entries({chromium,webkit})) {
+    test(name + ': cached Build 4 assets cannot hide card details or Edit component', async () => {
+        const fixture = await fixtureServer(undefined,true);
+        const browser = await engine.launch({headless:true});
+        const record = {...component,name:'Reference controller',category:'Development Boards',model:'Board-A',
+            notes:'Complete retained description.',manufacturer:'Reference maker',location:'A-1A.1',
+            vendor:'Reference vendor',price:12.5,project:'Workbench',quantity:7,min_quantity:2,
+            use_case:'Owner-written application.',datasheet:'https://example.com/datasheet',
+            created_at:'2026-01-01T12:00:00Z',updated_at:'2026-12-01T12:00:00Z',catalog_data:'{}'};
+        try {
+            for (const viewport of [{width:1440,height:900},{width:390,height:844}]) {
+                const page=await browser.newPage({viewport}),errors=[],writes=[];
+                page.on('pageerror',error=>errors.push(error.message));
+                await page.route('**/api/**',route=>{
+                    const request=route.request(),endpoint=new URL(request.url()).pathname;
+                    if(request.method()!=='GET'){writes.push(endpoint);return route.abort()}
+                    if(endpoint==='/api/events')return route.fulfill({contentType:'text/event-stream',body:'retry: 3000\n\n'});
+                    const data=endpoint==='/api/components'?[record]:endpoint==='/api/stats'?
+                        {types:1,units:7,low_stock:0,categories:[record.category],locations:[record.location]}:{};
+                    return route.fulfill({json:data});
+                });
+                await page.goto(fixture.url);
+                await page.locator('.component .detail-trigger').click();
+                const dialog=page.locator('#componentDetails');
+                await dialog.waitFor({state:'visible',timeout:3000}).catch(error=>{
+                    assert.fail('Card details did not open: '+[...errors,error.message].join('; '));
+                });
+                assert.deepEqual(errors,[]);
+                const displayed=await dialog.locator('.detail-fields').innerText();
+                for(const field of ['category','manufacturer','model','quantity','min_quantity','location','project','vendor','price','datasheet','notes','created_at','updated_at'])
+                    assert.ok(displayed.includes(String(record[field])),field+' is missing');
+                assert.equal(await dialog.locator('#detailExample').innerText(),record.use_case);
+                await dialog.getByRole('button',{name:'Edit component',exact:true}).click();
+                await page.locator('#overlay.open').waitFor();
+                for(const field of ['name','category','manufacturer','model','quantity','min_quantity','location','project','vendor','price','datasheet','notes','use_case'])
+                    assert.equal(await page.locator('#form [name="'+field+'"]').inputValue(),String(record[field]),field+' was not loaded for editing');
+                assert.deepEqual(errors,[]);assert.deepEqual(writes,[]);
+                await page.close();
+            }
+        } finally {await browser.close();await new Promise(resolve=>fixture.server.close(resolve))}
+    });
     test(name + ': dashboard, photo form and long AI responses fit all viewports', async () => {
         const fixture = await fixtureServer();
         let browser;

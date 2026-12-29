@@ -1,5 +1,16 @@
 [
   {
+    "build_number": 6,
+    "date": "2026-12-29",
+    "title": "Restore card details for returning browsers",
+    "commit": null,
+    "changes": [
+      "Refresh the shared comparison script URL so browsers upgrading from Build 4 receive the metadata helper required by Build 5 card details.",
+      "Restore the full component details and Edit component action for affected returning browsers, preserving all existing fields and inventory data.",
+      "Add Chromium and WebKit regressions using the previous cached script, checking every saved detail and edit-form value on desktop and phone."
+    ]
+  },
+  {
     "build_number": 5,
     "date": "2026-12-29",
     "title": "Precise component intake, reviewed stock merges and sourced use cases",

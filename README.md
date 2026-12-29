@@ -30,6 +30,12 @@ cases, a reordered form and a top release-notes build link. Recovery of a fresh
 every original database value, retained photo and provider setting was preserved.
 See [deployment evidence](docs/DEPLOYMENTS.md).
 
+**Build 6 is prepared locally, awaiting deployment approval.** It corrects a
+Build 5 script cache-version mistake that can prevent returning browsers from
+opening card details and Edit component. Fresh-browser checks did not expose
+this upgrade case. New Chromium/WebKit tests verify all details and edit values
+with the previous shared script cached. No inventory or schema change is required.
+
 Build numbers identify application releases, not individual Docker rebuilds or
 documentation commits. Once deployed, the footer shows the server's packaged build
 on Mac and iPhone; select it to read the release history. `/api/build` and

@@ -7,6 +7,14 @@ Build 1 starts explicit application build numbering. Earlier releases had no dis
 build number and are identified by their application commit. Entries describe source
 contents, not proof of deployment; see [deployment history](DEPLOYMENTS.md) for verified releases.
 
+## Build 6 — Restore card details for returning browsers
+
+Date: 2026-12-29
+
+- Refresh the shared comparison script URL so browsers upgrading from Build 4 receive the metadata helper required by Build 5 card details.
+- Restore the full component details and Edit component action for affected returning browsers, preserving all existing fields and inventory data.
+- Add Chromium and WebKit regressions using the previous cached script, checking every saved detail and edit-form value on desktop and phone.
+
 ## Build 5 — Precise component intake, reviewed stock merges and sourced use cases
 
 Date: 2026-12-29

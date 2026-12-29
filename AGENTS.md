@@ -65,6 +65,9 @@ provider web-search results, never invented model URLs. Routine tests mock all c
 
 - Work on feature branches, with small reviewable commits and focused changes.
 - Add or update automated tests for behavior changes and run relevant checks.
+  When changing a JavaScript/CSS asset, update its URL version in every packaged
+  page that loads it. Verify returning-browser upgrades with the prior cached
+  dependency, and exercise card details plus the populated Edit form explicitly.
   API/SSE, JavaScript and Chromium/WebKit suites exist, with mocked AI, static
   browser fixtures and isolated storage.
   GitHub Actions runs Python and JavaScript checks for pull requests and main.
