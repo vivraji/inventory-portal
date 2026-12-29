@@ -63,6 +63,16 @@ changed Compose file before replacing its runtime copy; preserve `.env`. Update
 the private installed Mac helper copies from this repository after helper changes.
 Application deployment alone does not distribute changed operational helpers.
 
+Build 5 requires the reviewed helper updates before its approved deployment:
+source verification now includes every root Python module, and backup validation
+includes retained reference photos. The deployment/recovery projection permits
+only Build 5's exact additive metadata column and initially empty intake/merge
+tables; it still requires every original column definition, row and value to
+match. A whole-database hash can change during this schema migration, so record
+both original-data preservation and full-schema equality. Unexpected schema or
+data changes fail verification. Install helpers only with deployment approval;
+the local feature preparation does not update installed mini/Mac copies.
+
 Initial migration reuses `inventory-portal:preserved-build4-8cc7005`, the exact
 previous running image. `requirements-runtime.lock` captures that runtime's
 installed packages for subsequent full local rebuilds. The initial migration keeps

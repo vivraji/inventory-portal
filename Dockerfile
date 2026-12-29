@@ -2,7 +2,7 @@ FROM python:3.12.16-slim
 WORKDIR /app
 COPY requirements-runtime.lock .
 RUN pip install --no-cache-dir -r requirements-runtime.lock
-COPY app.py .
+COPY app.py intelligence.py ./
 COPY static ./static
 RUN mkdir -p /app/data/uploads
 EXPOSE 8000

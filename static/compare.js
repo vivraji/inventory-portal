@@ -5,6 +5,9 @@ const componentDetailFields = [
     ['datasheet','Datasheet URL'], ['notes','Notes'], ['use_case','Use case / example']
 ];
 
+function componentCatalog(component){try{return JSON.parse(component.catalog_data||'{}')}catch{return {}}}
+function componentPhotos(component){return [...new Set([component.image,component.image_back,...(componentCatalog(component).photos||[])].filter(p=>typeof p==='string'&&(p.startsWith('/uploads/')||p.startsWith('blob:'))))]}
+
 function renderComponentComparison(container, left, right) {
     container.replaceChildren();
     const table = document.createElement('table');
@@ -25,12 +28,20 @@ function renderComponentComparison(container, left, right) {
         }
         body.append(row);
     }
+    for(const [field,label] of [['chip','Chip variant'],['board','Exact board'],['form_factor','Form factor'],['revision','Revision'],['module','Module'],['flash','Flash'],['psram','PSRAM'],['antenna','Antenna'],['electrical_rating','Electrical rating'],['interfaces','Interfaces'],['function','Function']]){
+        const values=[left,right].map(c=>componentCatalog(c).identity?.[field]||'');
+        if(!values.some(Boolean))continue;
+        const entry=document.createElement('tr'),term=document.createElement('th');term.scope='row';term.textContent=label;entry.append(term);
+        for(const value of values){const cell=document.createElement('td');cell.textContent=value||'—';if(values[0]!==values[1])cell.className='comparison-different';entry.append(cell)}body.append(entry);
+    }
+    const labelsRow=document.createElement('tr'),labelsHeading=document.createElement('th');labelsHeading.scope='row';labelsHeading.textContent='Original manufacturer labels';labelsRow.append(labelsHeading);
+    for(const c of [left,right]){const cell=document.createElement('td');cell.textContent=(componentCatalog(c).labels||[]).map(l=>l.text).join('\n')||'No transcriptions saved';labelsRow.append(cell)}body.append(labelsRow);
     const row = document.createElement('tr'), heading = document.createElement('th');
     heading.scope='row';heading.textContent='Front / back';row.append(heading);
     for (const component of [left,right]) {
         const cell = document.createElement('td'), photos = document.createElement('div');photos.className='comparison-photos';
-        for (const [key,label] of [['image','Front'],['image_back','Back']]) {
-            const src = component[key] || '';
+        for (const [index,src] of componentPhotos(component).slice(0,6).entries()) {
+            const label=index===0?'Front':index===1?'Back':'Reference '+(index-1);
             if (src.startsWith('/uploads/') || src.startsWith('blob:')) {
                 const image = document.createElement('img');image.src=src;image.alt=label+' — '+component.name;photos.append(image);
             }

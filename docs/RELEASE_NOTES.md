@@ -7,6 +7,17 @@ Build 1 starts explicit application build numbering. Earlier releases had no dis
 build number and are identified by their application commit. Entries describe source
 contents, not proof of deployment; see [deployment history](DEPLOYMENTS.md) for verified releases.
 
+## Build 5 — Precise component intake, reviewed stock merges and sourced use cases
+
+Date: 2026-12-29
+
+- Identify and compare a new component against the catalog using its metadata, original photographs and manufacturer labels, with independent Claude/OpenAI checks when configured.
+- Separate different chip variants and board form factors. Show candidate inventory numbers, storage locations, quantities, differences and missing evidence; uncertain findings cannot merge stock.
+- Preview and explicitly confirm exact-match merges, including a polished combined description, quantity addition and destination bin. Preserve original information, labels, photos and arrival history; reject stale or duplicate confirmations.
+- Research practical use cases through native web/GitHub search, retaining retrieved references, requirements, limitations and compatibility caveats for explicit review and append.
+- Put name, quantity, storage and photos first in the component form, with identity and use cases next and optional purchasing fields lower. Retain every existing field.
+- Show a release-notes build link at the top of the portal as well as the footer. Add reference-photo and merge-history storage through additive migrations and verify original data during recovery.
+
 ## Build 4 — Compact category navigation and use case links
 
 Date: 2026-12-03

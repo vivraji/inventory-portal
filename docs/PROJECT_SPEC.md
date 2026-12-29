@@ -12,6 +12,9 @@ full-size photo viewer, live bin lookup and portal release notes.
 [Release notes](RELEASE_NOTES.md) describe source changes;
 [deployment history](DEPLOYMENTS.md) records verified runtime updates.
 
+Build 5 is implemented locally, awaiting explicit deployment approval. Its
+contracts are described below; this is not evidence that production runs Build 5.
+
 ## Architecture
 
 | Area | Current implementation |
@@ -24,7 +27,8 @@ full-size photo viewer, live bin lookup and portal release notes.
 | Build 1 additions | Packaged `static/release-notes.json`, `build.js`, release-notes HTML/JS, `/api/build`, `/api/releases`, `/release-notes` |
 | Verification | Isolated Python API/SSE tests, Node tests, Chromium/WebKit fixtures and GitHub Actions |
 
-The application/database logic shares `app.py`; importing it initializes configured
+Application/database logic is in `app.py`; `intelligence.py` handles precise
+identity, prepared vision copies and cited research. Importing `app.py` initializes configured
 local storage. Tests copy the source/static files into temporary directories before
 import. There is no frontend framework or bundler, external database, migration
 framework, authentication service or background job infrastructure.
@@ -33,6 +37,37 @@ Startup creates tables if missing and applies additive, repeatable changes:
 `image_back`, an inventory-number ledger, review history and active pair decisions.
 It canonicalizes category spelling without changing other component fields or
 modification timestamps. Never replace/recreate the live database to migrate.
+Build 5 adds `components.catalog_data TEXT NOT NULL DEFAULT '{}'`, `intake_reviews`
+and `merge_events`, preserving all original columns and values. Metadata holds
+identity, observed evidence, original labels, reference photos and researched sources.
+
+## Build 5 candidate contracts
+
+- The new explicit intake action retains original photos and labels, identifies
+  the draft, scans catalog identity metadata and visually reviews up to 16
+  shortlisted candidates (four per batch). Default independent comparisons use
+  both configured providers; disagreement/failure becomes uncertain.
+- Silicon-variant conflicts are different. Form factor, revision, module, memory,
+  antenna and electrical differences remain separate stock. Generic shared chips
+  cannot establish an exact match. Exact requires high confidence, no missing
+  evidence, photographs for both sides and a specific shared board/SKU anchor.
+- Results include inventory number, quantity, bin, differences and evidence.
+  Preview/confirm merges only reviewed exact matches, atomically adds quantity
+  once and keeps the existing UUID, inventory number and destination. Different
+  incoming bins require explicit destination confirmation. Complete old/new
+  snapshots and original descriptions/photos/labels remain in arrival history.
+  Target/draft fingerprints reject stale confirmations; review receipts prevent
+  duplicate paid runs and merge receipts prevent duplicate stock additions.
+- Native web/GitHub research supplies retrieved citations to a structured
+  summarizer; each use case requires valid source IDs. Invented links are rejected.
+  Recommendations include requirements, limitations and direct/adapted/uncertain
+  compatibility, with explicit append preserving existing text (30,000 max).
+- The form orders essential fields, photos, identity and use cases first. Detailed
+  identity and optional purchasing/project fields are collapsible; no old fields
+  are deleted. Build links appear at both top and footer.
+- Ordinary uploads/edits stay local. Intake explicitly sends photos/metadata;
+  research sends identity/labels. All routine tests mock providers. Live provider
+  billing, account/model availability and real-world identification remain untested.
 
 ## Implemented inventory contracts
 
@@ -78,13 +113,15 @@ modification timestamps. Never replace/recreate the live database to migrate.
 
 ## Photos and identification
 
-Catalog slots are front (`image`) and back (`image_back`), at most two. Uploads allow
+Primary catalog slots are front (`image`) and back (`image_back`). Build 5 also
+retains additional original reference photos in `catalog_data`. Uploads allow
 JPEG/PNG/WebP/HEIC up to 10 MiB each. Removing a reference or deleting a record
 retains uploaded files. Any cleanup needs explicit permission.
 
 Explicit identification accepts 1–6 JPEG/PNG/WebP views, up to 10 MiB each and
 20 MiB total. Validate the whole selection before a provider call. Additional views
-are temporary unless explicitly assigned to catalog slots; old single-file API
+are temporary in legacy identify-only requests unless explicitly retained by the
+form save or new intake workflow; old single-file API
 requests remain supported. HEIC conversion and dedicated camera capture are planned.
 
 Use Claude first, then OpenAI if Claude is unconfigured, fails, times out or returns
@@ -197,6 +234,10 @@ the number. Track approval/deployment evidence separately from source release no
 | POST | `/api/similarity-reviews/{review_id}/apply` | Apply checked user decisions without AI calls |
 | GET | `/api/similarity-reviews/{review_id}/report` | Download review findings as HTML |
 | GET | `/api/build`, `/api/releases`, `/release-notes` | Packaged build and release history; deployed |
+| POST/GET | `/api/intake/reviews`, `/api/intake/reviews/{id}` | Build 5 explicit visual intake and saved status |
+| POST | `/api/intake/reviews/{id}/merge-preview`, `/api/intake/reviews/{id}/merge` | Build 5 exact merge preview and atomic confirmation |
+| GET | `/api/components/{id}/merge-history` | Build 5 retained arrivals and original snapshots |
+| POST | `/api/use-case-research` | Build 5 cited research preview; no inventory mutation |
 
 There is no `GET /api/components/{ident}` detail route; clients use the list data.
 All routes share the existing no-authentication trusted-LAN access model.

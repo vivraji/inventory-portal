@@ -21,6 +21,46 @@ timestamps are UTC. Keep backup contents, inventory values and secrets out of Gi
 - Before Build 1 there was no displayed application build number. Do not assign
   historical numbers retroactively or confuse a documentation commit with image code.
 
+## Prepared Build 5 — 2026-12-29 (not deployed)
+
+Owner approval covered local implementation, inspection, testing and a candidate
+build. It did not approve a production change. The mini remains on the verified
+Build 4 image below; installed operational helpers have not been replaced.
+Read-only live totals checked after the owner's correction: **106 components,
+1139 units**. The 101-component recovery fixture below is an earlier snapshot,
+not the current inventory baseline. Deployment must take a fresh live snapshot
+and verify against that snapshot; never restore this older fixture to production.
+
+- Candidate: `inventory-portal:build5-intake-20261229-candidate1`, Linux ARM64,
+  image config ID `sha256:1c7feb481d74203f8dc00f28c013f1107614ec14681843a07103489021bba5b4`.
+  Packaged application source manifest:
+  `b59bfbd0d2677138e22aa75aaebf7ab3579856538d0dae1b8b923941b4345a80`.
+- Implements precise visual intake, independent comparison, exact stock merges
+  with destination confirmation and retained arrival evidence, native web/GitHub
+  use-case research, reordered form and top release-notes build badge. No existing
+  form fields were removed. See the Build 5 release notes and specification.
+- Local regression checks passed: 87 Python, 24 JavaScript and 18 Chromium/WebKit
+  browser fixtures (129 total), with all providers mocked and disposable storage.
+  All 87 Python tests also passed inside the actual candidate image. The first
+  image test invocation omitted README/AGENTS fixtures and failed only its
+  documentation-link check; adding those read-only fixtures resolved it.
+- Booted the actual candidate without external networking or provider keys using
+  a disposable copy of private snapshot
+  `backups/managed/20261229T145613Z-pre-deploy-ea40de`. Preserved every original
+  column definition, row and value: 101 components, 1118 units, 102 inventory-number
+  rows, 3 saved reviews and 17 pair decisions. All private non-database file hashes
+  matched; all 191 primary photo references loaded. Static assets matched, CSV
+  exported all records and SSE delivered its initial event. The source snapshot
+  and live database were never mounted for writes.
+- Migration added only `components.catalog_data` and empty `intake_reviews` /
+  `merge_events`. Whole-schema logical hash changed as expected; original-field
+  projection matched. Private recovery report:
+  `recovery/restore-verification.json` under the Mac's Application Support folder.
+- Real paid provider/search availability, image recognition accuracy and physical
+  iPhone camera behavior remain unverified. No real provider calls were made.
+  Explicit owner approval is still required to install updated helper copies,
+  take a fresh pre-deployment backup and replace/restart the live container.
+
 ## Verified rebuild and deployment test — 2026-12-29
 
 The owner explicitly approved a fresh image deployment and brief restarts to

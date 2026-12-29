@@ -21,7 +21,7 @@ ROOT = Path('/Users/simba/Workspace/inventory-portal')
 DOCKER = '/Applications/Docker.app/Contents/Resources/bin/docker'
 CONTAINER = 'inventory-portal-inventory-1'
 SOURCE_PROBE = """import hashlib,json,pathlib
-r=pathlib.Path('/app'); p=[r/'app.py']+sorted((r/'static').rglob('*'))
+r=pathlib.Path('/app'); p=sorted(r.glob('*.py'))+sorted((r/'static').rglob('*'))
 d={str(f.relative_to(r)):hashlib.sha256(f.read_bytes()).hexdigest() for f in p if f.is_file()}
 print(hashlib.sha256(json.dumps(d,sort_keys=True).encode()).hexdigest())
 """
@@ -77,6 +77,11 @@ def db_state(path):
             logical.update(json.dumps([name, sql, encoded], ensure_ascii=False).encode())
             counts[name] = len(rows)
         refs = [v for row in con.execute('SELECT image,image_back FROM components') for v in row if v]
+        columns={r[1] for r in con.execute('PRAGMA table_info(components)')}
+        if 'catalog_data' in columns:
+            for front,back,raw in con.execute('SELECT image,image_back,catalog_data FROM components'):
+                metadata=json.loads(raw or '{}')
+                refs.extend(p for p in dict.fromkeys(metadata.get('photos',[])) if p and p not in (front,back))
         for value in refs:
             if not (Path(path).parent / 'uploads' / value.rsplit('/', 1)[-1]).is_file():
                 raise ValueError('A referenced photograph is missing')
@@ -85,6 +90,66 @@ def db_state(path):
                 'photo_references': len(refs)}
     finally:
         con.close()
+
+
+def database_projection(path):
+    """Hash original columns/rows separately so reviewed additive migrations can be verified."""
+    con=sqlite3.connect(Path(path).resolve().as_uri()+'?mode=ro',uri=True,timeout=30)
+    try:
+        con.execute('PRAGMA query_only=ON');con.execute('BEGIN')
+        tables={}
+        for name, in con.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"):
+            quoted='"'+name.replace('"','""')+'"'
+            columns=[list(row) for row in con.execute('PRAGMA table_info('+quoted+')')]
+            rows=sorted(json.dumps(list(row),ensure_ascii=False) for row in con.execute('SELECT * FROM '+quoted))
+            tables[name]={'columns':columns,'row_count':len(rows),
+                          'rows_sha256':hashlib.sha256(json.dumps(rows,ensure_ascii=False).encode()).hexdigest(),
+                          'foreign_keys':[list(row) for row in con.execute('PRAGMA foreign_key_list('+quoted+')')]}
+        return tables
+    finally:con.close()
+
+
+def verify_database_preservation(before, path, build):
+    after=database_projection(path)
+    additions={'columns':{},'tables':[]}
+    allowed_columns={'components':{'catalog_data'}} if build==5 else {}
+    allowed_tables={'intake_reviews','merge_events'} if build==5 else set()
+    extra=set(after)-set(before)
+    if extra-allowed_tables or set(before)-set(after):
+        raise ValueError('Unexpected table additions or missing original tables')
+    for table in extra:
+        if after[table]['row_count']:
+            raise ValueError('A new table contains unexpected startup data; inspect concurrent user actions')
+    additions['tables']=sorted(extra)
+    con=sqlite3.connect(Path(path).resolve().as_uri()+'?mode=ro',uri=True,timeout=30)
+    try:
+        con.execute('PRAGMA query_only=ON');con.execute('BEGIN')
+        for name,old in before.items():
+            old_columns={c[1]:c for c in old['columns']};new_columns={c[1]:c for c in after[name]['columns']}
+            extra_columns=set(new_columns)-set(old_columns)
+            if set(old_columns)-set(new_columns) or extra_columns-allowed_columns.get(name,set()):
+                raise ValueError('Unexpected column change in '+name)
+            if any(new_columns[column]!=value for column,value in old_columns.items()):
+                raise ValueError('An original column definition changed in '+name)
+            if old['foreign_keys']!=after[name]['foreign_keys']:
+                raise ValueError('An original foreign-key contract changed')
+            if extra_columns:
+                additions['columns'][name]=sorted(extra_columns)
+                for column in extra_columns:
+                    info=new_columns[column]
+                    if column!='catalog_data' or info[2].upper()!='TEXT' or info[3]!=1 or info[4]!="'{}'" or info[5]!=0:
+                        raise ValueError('Unexpected reference-column definition')
+                    quoted_name='"'+name.replace('"','""')+'"'
+                    if con.execute('SELECT COUNT(*) FROM '+quoted_name+' WHERE catalog_data<>?',('{}',)).fetchone()[0]:
+                        raise ValueError('New reference data was populated during migration; inspect concurrent user actions')
+            names=','.join('"'+c[1].replace('"','""')+'"' for c in old['columns'])
+            quoted='"'+name.replace('"','""')+'"'
+            rows=sorted(json.dumps(list(row),ensure_ascii=False) for row in con.execute('SELECT '+names+' FROM '+quoted))
+            actual=hashlib.sha256(json.dumps(rows,ensure_ascii=False).encode()).hexdigest()
+            if actual!=old['rows_sha256'] or len(rows)!=old['row_count']:
+                raise ValueError('Original data changed in '+name+'; never overwrite legitimate user edits')
+        return {'original_fields_unchanged':True,'schema_additions':additions}
+    finally:con.close()
 
 
 def verify(snapshot):
@@ -275,14 +340,17 @@ def deploy(root, image, build, source):
                       image, '-B', '-c', SOURCE_PROBE], capture=True)
     if actual != source:
         raise ValueError('Packaged source differs from the source Mac')
-    before, provider_settings = db_state(root / 'data/inventory.db'), env_digest()
+    provider_settings = env_digest()
     old_image = image_id()
     recovery = backup(root, 'pre-deploy', quiesce=True)
+    before=db_state(recovery/'data/inventory.db')
+    projection=database_projection(recovery/'data/inventory.db')
     environment = dict(os.environ, PORTAL_IMAGE=image)
     command([DOCKER, 'compose', '--project-name', 'inventory-portal', '--project-directory', str(root),
              '-f', str(root / 'docker-compose.yml'), 'up', '-d', '--no-build', '--pull', 'never', 'inventory'], env=environment)
     running = wait_health(build)
     after = db_state(root / 'data/inventory.db')
+    preservation=verify_database_preservation(projection,root/'data/inventory.db',build)
     if provider_settings != env_digest():
         raise RuntimeError('Provider configuration changed; preserved backup requires investigation')
     if image_id() != info['Id']:
@@ -296,11 +364,10 @@ def deploy(root, image, build, source):
         raise RuntimeError('Private configuration file changed during deployment')
     record = {'deployed_at': now().isoformat(), 'image': image, 'image_id': image_id(),
               'previous_image_id': old_image, 'source_manifest_sha256': source,
-              'build': running, 'backup': str(recovery), 'logical_data_unchanged': before == after,
+              'build': running, 'backup': str(recovery), 'logical_data_unchanged': preservation['original_fields_unchanged'],
+              'full_database_fingerprint_unchanged':before==after, 'schema_additions':preservation['schema_additions'],
               'retained_photos_verified': len(photos), 'private_configuration_unchanged': True}
     write_json(root / 'release.json', record)
-    if before != after:
-        raise RuntimeError('Data changed during deployment. Investigate legitimate edits; never overwrite live data.')
     return record
 
 

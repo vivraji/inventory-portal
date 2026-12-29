@@ -35,6 +35,7 @@ print(json.dumps({'build':build['build_number'],'components':len(rows),'units':s
 def check(snapshot, image, expected_build=None):
     os.umask(0o077)
     manifest, before = remote.verify(snapshot)
+    projection=remote.database_projection(snapshot/'data/inventory.db')
     subprocess.run(['docker', 'image', 'inspect', image], stdout=subprocess.DEVNULL, check=True)
     private = Path.home() / 'Library/Application Support/InventoryPortal/recovery'
     private.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -61,15 +62,15 @@ def check(snapshot, image, expected_build=None):
         checks = json.loads(output)
         if expected_build is not None and checks['build'] != expected_build:
             raise RuntimeError('Restored image has the wrong build number')
-        if before != remote.db_state(restore / 'data/inventory.db'):
-            raise RuntimeError('Restored logical inventory changed')
+        preservation=remote.verify_database_preservation(projection,restore/'data/inventory.db',checks['build'])
         artifacts = {str(p.relative_to(restore)): remote.digest(p) for p in (restore / 'data').rglob('*')
                      if p.is_file() and p.name != 'inventory.db'}
         expected = {k: v for k, v in manifest['files'].items() if k.startswith('data/') and k != 'data/inventory.db'}
         if artifacts != expected:
             raise RuntimeError('Restored private artifacts changed')
         report = {'ok': True, 'checked_at': remote.now().isoformat(), 'snapshot': str(snapshot),
-                  'image': image, 'state': before, 'checks': checks}
+                  'image': image, 'state': remote.db_state(restore/'data/inventory.db'), 'checks': checks,
+                  'preservation':preservation}
         remote.write_json(private / 'restore-verification.json', report)
         success = True
         return report

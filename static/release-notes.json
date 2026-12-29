@@ -1,5 +1,19 @@
 [
   {
+    "build_number": 5,
+    "date": "2026-12-29",
+    "title": "Precise component intake, reviewed stock merges and sourced use cases",
+    "commit": null,
+    "changes": [
+      "Identify and compare a new component against the catalog using its metadata, original photographs and manufacturer labels, with independent Claude/OpenAI checks when configured.",
+      "Separate different chip variants and board form factors. Show candidate inventory numbers, storage locations, quantities, differences and missing evidence; uncertain findings cannot merge stock.",
+      "Preview and explicitly confirm exact-match merges, including a polished combined description, quantity addition and destination bin. Preserve original information, labels, photos and arrival history; reject stale or duplicate confirmations.",
+      "Research practical use cases through native web/GitHub search, retaining retrieved references, requirements, limitations and compatibility caveats for explicit review and append.",
+      "Put name, quantity, storage and photos first in the component form, with identity and use cases next and optional purchasing fields lower. Retain every existing field.",
+      "Show a release-notes build link at the top of the portal as well as the footer. Add reference-photo and merge-history storage through additive migrations and verify original data during recovery."
+    ]
+  },
+  {
     "build_number": 4,
     "date": "2026-12-03",
     "title": "Compact category navigation and use case links",

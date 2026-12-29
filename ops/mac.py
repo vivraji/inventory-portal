@@ -37,7 +37,7 @@ def run_remote(*args):
 
 
 def local_source(source):
-    paths = [source / 'app.py'] + sorted((source / 'static').rglob('*'))
+    paths = sorted(source.glob('*.py')) + sorted((source / 'static').rglob('*'))
     files = {str(p.relative_to(source)): remote.digest(p) for p in paths if p.is_file()}
     return hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()
 

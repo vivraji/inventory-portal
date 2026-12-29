@@ -34,6 +34,15 @@ manual reports remain private under `data/`. Selected-component AI reviews send
 metadata only and require explicit human approval before pair decisions are applied.
 They do not edit component metadata or merge stock.
 
+Build 5 adds `intelligence.py`, `static/intake.js`, `components.catalog_data`,
+`intake_reviews` and `merge_events`. New intake explicitly sends selected original
+views and candidate views to configured AI providers; exact stock merges require
+a reviewed preview and explicit confirmation. Preserve raw descriptions, labels,
+all reference photographs and arrival history. Different silicon must stay
+different; different form factors must remain separate stock. Keep idempotent
+review/merge receipts and stale-target checks. Research links must originate in
+provider web-search results, never invented model URLs. Routine tests mock all calls.
+
 ## Data and operational safeguards
 
 - Preserve all existing inventory records and photographs. Use data-preserving

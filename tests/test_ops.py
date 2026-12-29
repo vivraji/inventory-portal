@@ -111,6 +111,39 @@ class BackupTests(unittest.TestCase):
         self.assertGreaterEqual(len(weeks), 4)
         self.assertEqual(len(months), 3)
 
+    def add_build5_schema(self):
+        with closing(sqlite3.connect(self.root/'data/inventory.db')) as con,con:
+            con.execute("ALTER TABLE components ADD COLUMN catalog_data TEXT NOT NULL DEFAULT '{}'")
+            con.execute('CREATE TABLE intake_reviews(id TEXT PRIMARY KEY)')
+            con.execute('CREATE TABLE merge_events(id TEXT PRIMARY KEY)')
+
+    def test_reviewed_additive_migration_preserves_every_original_column_and_row(self):
+        path=self.root/'data/inventory.db';before=ops.database_projection(path)
+        self.add_build5_schema()
+        result=ops.verify_database_preservation(before,path,5)
+        self.assertTrue(result['original_fields_unchanged'])
+        self.assertEqual(result['schema_additions']['columns'],{'components':['catalog_data']})
+        self.assertEqual(result['schema_additions']['tables'],['intake_reviews','merge_events'])
+        with self.assertRaises(ValueError):ops.verify_database_preservation(before,path,4)
+
+    def test_additive_migration_cannot_hide_changed_stock_or_unknown_columns(self):
+        path=self.root/'data/inventory.db';before=ops.database_projection(path)
+        self.add_build5_schema()
+        with closing(sqlite3.connect(path)) as con,con:con.execute('UPDATE components SET quantity=10')
+        with self.assertRaises(ValueError):ops.verify_database_preservation(before,path,5)
+        with closing(sqlite3.connect(path)) as con,con:
+            con.execute('UPDATE components SET quantity=5');con.execute('ALTER TABLE components ADD COLUMN unexpected TEXT')
+        with self.assertRaises(ValueError):ops.verify_database_preservation(before,path,5)
+
+    def test_backup_verifies_saved_label_and_reference_photos(self):
+        self.add_build5_schema()
+        with closing(sqlite3.connect(self.root/'data/inventory.db')) as con,con:
+            con.execute('UPDATE components SET catalog_data=?',(json.dumps({'photos':['/uploads/front.jpg','/uploads/retained.jpg']}),))
+        self.assertEqual(ops.db_state(self.root/'data/inventory.db')['photo_references'],2)
+        snapshot=self.snapshot();ops.verify(snapshot)
+        (snapshot/'data/uploads/retained.jpg').unlink()
+        with self.assertRaises(ValueError):ops.verify(snapshot)
+
 
 if __name__ == '__main__':
     unittest.main()

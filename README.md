@@ -30,6 +30,11 @@ The fresh image passed isolated recovery, live Chromium/WebKit desktop/phone
 checks and an explicit restart with inventory, photos and configuration preserved.
 See [deployment evidence](docs/DEPLOYMENTS.md).
 
+**Build 5 is prepared locally and awaits deployment approval.** It adds precise
+visual intake, reviewed exact-match stock merges, retained manufacturer references
+and sourced use-case research. The behavior below describes that candidate;
+production continues to run Build 4 until an approved deployment is verified.
+
 Build numbers identify application releases, not individual Docker rebuilds or
 documentation commits. Once deployed, the footer shows the server's packaged build
 on Mac and iPhone; select it to read the release history. `/api/build` and
@@ -117,17 +122,17 @@ inventory is inserted. Never delete or reset this directory as a setup shortcut.
 
 ## Photos and AI identification
 
-Store at most two catalog photographs per component: front and back, up to 10 MiB
+Store primary front/back photographs per component, up to 10 MiB
 each, in JPEG, PNG, WebP or HEIC format. Clearing a slot or deleting a component
 retains the underlying files. Photo cleanup requires separate explicit permission.
 
-**Identify with AI** combines 1–6 JPEG/PNG/WebP views of the same component, at most
+**Identify only** combines 1–6 JPEG/PNG/WebP views of the same component, at most
 10 MiB each and 20 MiB total. Add temporary close-ups under **Additional photos for
 AI identification**; they are not saved unless chosen as front/back. HEIC can be
 stored but must be converted before identification. Dedicated camera capture,
 HEIC conversion and physical iPhone camera verification remain planned.
 
-Identification tries Claude first, with OpenAI backup for a missing Claude key,
+Legacy identification tries Claude first, with OpenAI backup for a missing Claude key,
 request failure, timeout or unusable output. Low confidence alone does not trigger
 a second call. The UI discloses routing and labels the provider and fallback reason.
 Ordinary photo storage stays local; only the explicit Identify action sends photos.
@@ -151,6 +156,44 @@ Unknown descriptive metadata is blank. Confidence is high, medium, low or unknow
 Overlong labels are shortened with full suggestions retained in notes when limits
 allow; unusable results are rejected. Save validation names the field and constraint
 while keeping unsaved values and photo choices available for correction/retry.
+
+## Build 5: precise intake, merging and use cases
+
+The component form starts with name, quantity, storage and photos, followed by
+identity, description and use cases. Detailed identity and purchasing/project
+fields are collapsible. Every existing field remains available.
+
+**Identify and compare** explicitly saves the selected original views as references
+and sends metadata and prepared image copies to configured providers. The catalog
+identity scan considers all records, then compares up to 16 shortlisted candidates
+in visual batches. Candidate cards show inventory numbers, bins and quantities.
+When both keys are configured, independent Claude/OpenAI comparison is enabled by
+default; disagreements or missing evidence cannot produce a mergeable exact match.
+ESP32-C5/C6 are different; C3 DevKit/Mini are related with separate stock. Specific
+board/SKU evidence and photographs on both sides are required for exact merges.
+
+Only an explicit exact-match **Merge** preview/confirmation changes existing stock.
+It adds the entered quantity once, keeps the existing inventory number and bin,
+and proposes a polished description. A different incoming bin requires confirming
+that those added units will be placed in the existing bin; otherwise save a
+separate entry. Stale target/draft checks prevent outdated confirmations. Original
+descriptions, complete old/new snapshots, labels and all original photo references
+remain in arrival history/reference details. Changing primary photos does not
+delete these originals. Reference uploads remain on disk even after cancellation.
+
+**Research use cases** explicitly makes paid native web/GitHub search calls, seeks
+6–12 supported applications where evidence permits, and previews requirements,
+limitations, compatibility caveats and retrieved HTTPS references. Append only
+after review; existing use-case text is retained. The field supports 30,000
+characters. Generated links absent from search evidence are rejected. Source
+retrieval is recorded, but claims and hardware compatibility still need review.
+This action sends identifying metadata and manufacturer labels; ordinary edits
+do not send data. Account/model search availability has only been mocked in tests.
+Use-case research and comparison may make multiple paid calls; failures leave
+stock unchanged. Recover a saved intake status before starting a new paid review.
+
+The build link is visible at the top and footer and opens the packaged release
+notes. Existing metadata-only selected-component reviews remain a separate workflow.
 
 ## AI configuration
 

@@ -101,6 +101,23 @@ test('reset releases preview URLs and removes temporary AI references', () => {
     assert.equal(editor.slots()[0].path, '/uploads/old.jpg');
 });
 
+test('reference originals are saved when explicitly requested and retried without duplicates',async()=>{
+    const {editor}=setup();editor.setSlot(0,photo('front'));editor.addReferences([photo('label')]);
+    const calls=[];const upload=async file=>{calls.push(file.name);return '/uploads/'+file.name};
+    const saved=await editor.save(upload,{includeReferences:true});
+    assert.deepEqual(calls,['front','label']);assert.deepEqual(Array.from(saved.reference_photos),['/uploads/label']);
+    await editor.save(upload,{includeReferences:true});assert.deepEqual(calls,['front','label']);
+});
+
+test('saved reference photos remain available without uploading original bytes again',async()=>{
+    const {editor}=setup();editor.reset(['/uploads/front.jpg',''],['/uploads/label.jpg']);
+    assert.equal(editor.references()[0].preview,'/uploads/label.jpg');
+    const saved=await editor.save(()=>assert.fail('saved originals must not be reuploaded'),{includeReferences:true});
+    assert.deepEqual(Array.from(saved.reference_photos),['/uploads/label.jpg']);
+    editor.setSavedSlot(1,'/uploads/label.jpg');assert.equal(editor.slots()[1].path,'/uploads/label.jpg');
+    assert.equal(editor.references().length,0);
+});
+
 test('AI prefills descriptive metadata and preserves stock and organization', () => {
     const {prefill} = setup();
     const fields = Object.fromEntries(['name', 'category', 'manufacturer', 'model', 'notes',

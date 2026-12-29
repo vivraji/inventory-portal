@@ -90,7 +90,7 @@ for (const [name,engine] of Object.entries({chromium,webkit})) {
                 for (const selector of ['#photo','#photoBack'])
                     await page.locator(selector).setInputFiles({name:'component-' + 'closeup-'.repeat(20) + '.png',mimeType:'image/png',buffer:png});
                 await page.locator('#aiPhotos').setInputFiles(Array.from({length:4},(_,i) => ({name:'angle'+i+'.png',mimeType:'image/png',buffer:png})));
-                await page.getByRole('button',{name:/Identify with AI/}).click();
+                await page.locator('#identifyBtn').click();
                 await page.waitForFunction(() => document.getElementById('aiStatus').textContent.includes('Log ID:'));
                 await page.evaluate(() => {showSaveError('Model validation failed: '+ 'description'.repeat(40));toast('A long toast: '+ 'notice'.repeat(50));});
                 await assertFits(page,true);

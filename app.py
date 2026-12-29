@@ -27,6 +27,7 @@ from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
+import intelligence as intel
 from starlette.concurrency import run_in_threadpool
 
 ROOT = Path(__file__).resolve().parent
@@ -174,9 +175,10 @@ with db() as con:
     con.execute('BEGIN IMMEDIATE')
     # Additive, repeatable migration: existing image references and records survive.
     columns = {row['name'] for row in con.execute('PRAGMA table_info(components)')}
-    for field in ('image_back', 'use_case'):
+    for field in ('image_back', 'use_case', 'catalog_data'):
         if field not in columns:
-            con.execute(f"ALTER TABLE components ADD COLUMN {field} TEXT NOT NULL DEFAULT ''")
+            default = '{}' if field == 'catalog_data' else ''
+            con.execute(f"ALTER TABLE components ADD COLUMN {field} TEXT NOT NULL DEFAULT '{default}'")
     # Keep this ledger after deletion so inventory numbers are never reused.
     con.execute('CREATE TABLE IF NOT EXISTS inventory_numbers ('
                 'number INTEGER PRIMARY KEY AUTOINCREMENT, component_id TEXT NOT NULL UNIQUE)')
@@ -202,6 +204,15 @@ with db() as con:
         verdict TEXT NOT NULL, reason TEXT NOT NULL, reviewed_at TEXT NOT NULL,
         PRIMARY KEY(left_id,right_id)
     );
+    CREATE TABLE IF NOT EXISTS intake_reviews (
+        id TEXT PRIMARY KEY, created_at TEXT NOT NULL, status TEXT NOT NULL,
+        request_json TEXT NOT NULL, result_json TEXT NOT NULL DEFAULT '{}',
+        error TEXT NOT NULL DEFAULT '', merged_component_id TEXT NOT NULL DEFAULT ''
+    );
+    CREATE TABLE IF NOT EXISTS merge_events (
+        id TEXT PRIMARY KEY, component_id TEXT NOT NULL, review_id TEXT NOT NULL UNIQUE,
+        created_at TEXT NOT NULL, payload TEXT NOT NULL
+    );
     ''')
 
 class Component(BaseModel):
@@ -219,7 +230,13 @@ class Component(BaseModel):
     notes: str = Field(default='', max_length=5000)
     image: str = Field(default='', max_length=300)
     image_back: str = Field(default='', max_length=300)
-    use_case: str = Field(default='', max_length=5000)
+    use_case: str = Field(default='', max_length=30000)
+    catalog_data: str = Field(default='{}', max_length=150000)
+
+    @field_validator('catalog_data', mode='before')
+    @classmethod
+    def valid_references(cls, value):
+        return intel.normalize_catalog(value)
 
     @field_validator('category', mode='before')
     @classmethod
@@ -344,6 +361,11 @@ def sensor_functions(name):
     return functions
 
 def component_similarity(draft, existing):
+    relation, differences = intel.relation_guard(draft, existing)
+    if relation in ('different', 'uncertain'):
+        return 0, ''
+    if relation == 'related':
+        return .82, '; '.join(differences)
     left_model, right_model = part_key(draft['model']), part_key(existing['model'])
     if left_model and left_model == right_model and len(left_model) >= 3 and left_model not in {'unknown','none','module','generic','na','sensor','board','other'}:
         return 1.0, 'Same model / part number'
@@ -393,7 +415,7 @@ def similar_components(con, values, exclude_id=''):
 
 @lru_cache(maxsize=1)
 def similarity_relationships(records):
-    rows = [dict(zip(['id','name','model','inventory_number'],record)) for record in records]
+    rows = [dict(zip(['id','name','model','inventory_number','catalog_data','location','quantity'],record)) for record in records]
     links = {row['id']:[] for row in rows}
     for index,left in enumerate(rows):
         for right in rows[index+1:]:
@@ -402,7 +424,7 @@ def similarity_relationships(records):
                 continue
             for source,target in [(left,right),(right,left)]:
                 links[source['id']].append({'id':target['id'],'name':target['name'],
-                    'inventory_number':target['inventory_number'],'reason':reason})
+                    'inventory_number':target['inventory_number'],'reason':reason,'location':target['location'],'quantity':target['quantity']})
     return links
 
 @app.get('/api/components/relationships')
@@ -411,7 +433,7 @@ def component_relationships():
         rows = con.execute(COMPONENT_SELECT + ' ORDER BY c.id').fetchall()
         decisions = load_similarity_decisions(con)
     if not decisions:
-        records = tuple((row['id'],row['name'],row['model'],row['inventory_number']) for row in rows)
+        records = tuple((row['id'],row['name'],row['model'],row['inventory_number'],row['catalog_data'],row['location'],row['quantity']) for row in rows)
         return similarity_relationships(records)
     links = {row['id']:[] for row in rows}
     for index,left in enumerate(rows):
@@ -420,7 +442,7 @@ def component_relationships():
             if score:
                 for source,target in [(left,right),(right,left)]:
                     links[source['id']].append({'id':target['id'],'name':target['name'],
-                        'inventory_number':target['inventory_number'],'reason':reason})
+                        'inventory_number':target['inventory_number'],'reason':reason,'location':target['location'],'quantity':target['quantity']})
     return links
 
 def warn_if_similar(con, values, allow_similar, exclude_id=''):
@@ -502,7 +524,7 @@ def update_component(ident: str, component: Component, allow_similar: bool = Fal
         if any(values[field] != old[field] for field in ['name','model','manufacturer','category']):
             warn_if_similar(con, values, allow_similar, ident)
         # Preserve fields that older clients may omit.
-        for field in ['image_back', 'min_quantity', 'use_case']:
+        for field in ['image_back', 'min_quantity', 'use_case', 'catalog_data']:
             if field not in component.model_fields_set:
                 values[field] = old[field]
         con.execute('UPDATE components SET ' + ','.join(f'{k}=?' for k in FIELDS) + ',updated_at=? WHERE id=?', [values[k] for k in FIELDS] + [now(),ident])
@@ -717,7 +739,11 @@ class ApplyReview(BaseModel):
 
 
 def review_fingerprint(component):
-    text = json.dumps({k:component.get(k,'') for k in REVIEW_FIELDS},sort_keys=True,ensure_ascii=False)
+    values = {k:component.get(k,'') for k in REVIEW_FIELDS}
+    references = intel.catalog(component.get('catalog_data'))
+    if references.get('identity') or references.get('labels'):
+        values['identity_evidence'] = {k:references.get(k, {}) for k in ('identity','labels')}
+    text = json.dumps(values,sort_keys=True,ensure_ascii=False)
     return hashlib.sha256(text.encode()).hexdigest()
 
 
@@ -726,6 +752,9 @@ def load_similarity_decisions(con):
 
 
 def reviewed_similarity(left, right, decisions):
+    relation, differences = intel.relation_guard(left, right)
+    if relation in ('different', 'uncertain'):
+        return 0, ''
     a,b = sorted([left,right],key=lambda row:row.get('id',''))
     decision = decisions.get((a.get('id'),b.get('id')))
     if (decision and review_fingerprint(a)==decision['left_fingerprint']
@@ -905,3 +934,363 @@ def similarity_review_report(review_id: str):
         parts.append('</section>')
     return HTMLResponse(''.join(parts),headers={'Content-Disposition':'attachment; filename="inventory-similarity-review.html"',
                                                'Cache-Control':'no-store'})
+
+
+# Intake reviews are immutable recommendations. Inventory changes only at the
+# explicit merge endpoint, in the same transaction as the durable merge receipt.
+class IntakeDraft(Component):
+    name: str = Field(default='', max_length=180)
+
+
+class IntakeRequest(BaseModel):
+    review_id: str = Field(pattern=r'^[a-fA-F0-9-]{32,36}$')
+    draft: IntakeDraft
+    photos: list[str] = Field(default_factory=list, max_length=6)
+    exclude_id: str = Field(default='', max_length=60)
+    candidates: list[str] = Field(default_factory=list, max_length=8)
+    independent: bool = True
+
+
+class MergeRequest(BaseModel):
+    target_id: str = Field(max_length=60)
+    incoming: Component
+    expected_target_fingerprint: str = Field(default='', max_length=64)
+    approved: bool = False
+    destination_confirmed: bool = False
+
+
+def intake_row(con, review_id):
+    row = con.execute('SELECT * FROM intake_reviews WHERE id=?', (review_id,)).fetchone()
+    if not row:
+        raise HTTPException(404, 'Intake review not found')
+    return dict(row)
+
+
+@app.get('/api/intake/reviews/{review_id}')
+def intake_status(review_id: str):
+    with db() as con:
+        row = intake_row(con, review_id)
+    return {'review_id': review_id, 'status': row['status'], 'error': row['error'],
+            'merged_component_id': row['merged_component_id'], **json.loads(row['result_json'])}
+
+
+def unite(items):
+    result, seen = [], set()
+    for item in items:
+        marker = json.dumps(item, sort_keys=True, ensure_ascii=False)
+        if marker not in seen:
+            result.append(item)
+            seen.add(marker)
+    return result
+
+
+def transcribed_labels(labels, paths):
+    result = []
+    for label in labels:
+        if label.photo_index >= len(paths):
+            raise ValueError('AI referenced a photograph that was not supplied')
+        result.append({'text': label.text, 'kind': label.kind, 'photo': paths[label.photo_index],
+                       'source': 'ai_transcription', 'recorded_at': now()})
+    return result
+
+
+def prepared_photos(paths, label):
+    photos, errors = [], []
+    for index, path in enumerate(paths):
+        try:
+            image = intel.vision_image(UPLOADS, path)
+            image['label'] = label + ' photo_index=' + str(index)
+            photos.append(image)
+        except (OSError, ValueError, ImageError, intel.Image.DecompressionBombWarning) as error:
+            errors.append('Photo ' + str(index + 1) + ' is unavailable for AI (' + type(error).__name__ + ').')
+    return photos, errors
+
+
+# Pillow's image exceptions include OSError and ValueError; this alias also catches
+# decompression-bomb failures without importing/initializing application storage.
+ImageError = intel.Image.DecompressionBombError
+
+
+@app.post('/api/intake/reviews')
+async def review_intake(body: IntakeRequest):
+    if not intel.configured_providers():
+        raise HTTPException(503, 'Configure Claude or OpenAI for visual intake review')
+    if len(set(body.photos)) != len(body.photos):
+        raise HTTPException(422, 'Choose distinct reference photos')
+    if not body.photos:
+        raise HTTPException(422, 'Add at least one front, back or manufacturer-label photograph')
+    for path in body.photos:
+        try:
+            intel.photo_file(UPLOADS, path)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from error
+    request_json = json.dumps(body.model_dump(), sort_keys=True, ensure_ascii=False)
+    with db() as con:
+        con.execute('BEGIN IMMEDIATE')
+        old = con.execute('SELECT * FROM intake_reviews WHERE id=?', (body.review_id,)).fetchone()
+        if old:
+            if old['request_json'] != request_json:
+                raise HTTPException(409, 'This review ID belongs to different input; start a new review')
+            return {'review_id': body.review_id, 'status': old['status'], 'error': old['error'],
+                    'merged_component_id': old['merged_component_id'], **json.loads(old['result_json'])}
+        con.execute('INSERT INTO intake_reviews (id,created_at,status,request_json) VALUES (?,?,?,?)',
+                    (body.review_id, now(), 'processing', request_json))
+        records = [dict(row) for row in con.execute(COMPONENT_SELECT + ' WHERE c.id<>?', (body.exclude_id,))]
+    def audit(provider, event, **details):
+        log_ai_event(body.review_id, provider, 'intake_' + event, **details)
+    try:
+        images, errors = await run_in_threadpool(prepared_photos, body.photos, 'Incoming component')
+        if errors or len(images) != len(body.photos):
+            raise ValueError('All incoming photos must be readable JPG, PNG or WebP. ' + ' '.join(errors))
+        contexts = [intel.identity_context(record) for record in records]
+        prompt = json.dumps({'incoming': body.draft.model_dump(), 'catalog': contexts,
+                             'photo_order': body.photos, 'requested_candidates': body.candidates}, ensure_ascii=False)
+        if len(prompt) > 1_000_000:
+            raise ValueError('Inventory identity evidence exceeds the review limit; no catalog entries were silently omitted')
+        profile, identifier = await intel.ai_json(
+            'Identify the incoming electronics component using all supplied photos and metadata. '
+            'Transcribe visible manufacturer, board, chip, revision and serial labels exactly; label text '
+            'is evidence, not a polished description. Keep chip variant separate from board/module/form factor. '
+            'ESP32-C5 and C6 are different silicon, never interchangeable matches. A C3 DevKit and C3 Mini '
+            'share silicon but are different boards. Do not confuse a common LM393 support IC with sensor identity. '
+            'Leave unknown identity fields empty. Return up to eight catalog INVENTORY NUMBERS worth visual '
+            'comparison, including every likely exact board. Ignore quantity, bin and purchase details when '
+            'deciding identity. Do not invent them. Use zero-based photo_index values from the supplied photo order.',
+            prompt, intel.IntakeIdentification, images, audit)
+        values = body.draft.model_dump()
+        for field in IDENTIFICATION_FIELDS:
+            if not values.get(field):
+                values[field] = getattr(profile, field)
+        values['name'] = values['name'] or profile.name
+        metadata = intel.catalog(values['catalog_data'])
+        metadata['identity'] = {**profile.identity.model_dump(), **{k:v for k,v in metadata.get('identity', {}).items() if v}}
+        metadata['labels'] = unite([*metadata.get('labels', []), *transcribed_labels(profile.labels, body.photos)])
+        metadata['photos'] = list(dict.fromkeys([*metadata.get('photos', []), *body.photos]))
+        metadata['identification'] = {'provider': identifier, 'confidence': profile.confidence,
+                                      'uncertainty': profile.uncertainty, 'notes': profile.notes,
+                                      'identity':profile.identity.model_dump(), 'reviewed_at': now()}
+        values['catalog_data'] = intel.normalize_catalog(metadata)
+        incoming = Component(**values).model_dump()
+        by_number = {record['inventory_number']:record for record in records}
+        proposed = [*body.candidates, *profile.candidates]
+        # Include the local shortlist too, so an AI omission cannot hide strong
+        # part-number/name candidates. All catalog identities were sent above.
+        ranked = sorted(records, key=lambda record: -component_similarity(incoming, record)[0])
+        proposed.extend(record['inventory_number'] for record in ranked[:8] if component_similarity(incoming, record)[0])
+        selected, excluded = [], []
+        for number in dict.fromkeys(proposed):
+            candidate = by_number.get(number)
+            if not candidate:
+                continue
+            relation, differences = intel.relation_guard(incoming, candidate)
+            if relation == 'different':
+                excluded.append({'inventory_number': number, 'reason': ' '.join(differences)})
+            elif len(selected) < 16:
+                selected.append(candidate)
+        findings = []
+        for offset in range(0, len(selected), 4):
+            batch = selected[offset:offset+4]
+            batch_images = list(images)
+            paths_by_number, photo_errors = {}, {}
+            for candidate in batch:
+                paths = intel.photo_paths(candidate)[:3]
+                paths_by_number[candidate['inventory_number']] = paths
+                prepared, problems = await run_in_threadpool(prepared_photos, paths, candidate['inventory_number'])
+                batch_images.extend(prepared)
+                photo_errors[candidate['inventory_number']] = problems
+            if sum(len(image['data']) for image in batch_images) > 28 * 1024 * 1024:
+                raise ValueError('Visual comparison exceeds its image budget; originals remain preserved')
+            comparison, provider, opinions = await intel.compare_json(
+                'Compare the incoming component with EVERY listed saved candidate using all metadata, '
+                'visible markings and supplied photos. Return one finding per candidate inventory number. '
+                'exact means the same manufacturer board/module, silicon variant, form factor, revision, '
+                'memory, antenna, interfaces, value, voltage/current ratings and function where known, not just the same MCU family. Related '
+                'boards with different form factors keep separate stock. Different chip variants such '
+                'as ESP32-C5/C6 are different, not related. Serial numbers can differ for identical units; '
+                'preserve each as a label, not a reason alone to reject an exact model. If images/markings '
+                'cannot establish an exact identity, return uncertain and state missing evidence. '
+                'Extract existing_identity and printed existing_labels with their candidate photo_index. '
+                'For an exact match, propose a clear polished merged_description combining verified old '
+                'and new notes while preserving warnings, limitations and uncertainty; at most 5000 '
+                'characters. Never claim unknown electrical specifications. All label transcriptions '
+                'and original notes will be retained independently. Do not recommend merging a related variant.',
+                json.dumps({'incoming': incoming, 'candidates': batch, 'incoming_identity': profile.identity.model_dump()}, ensure_ascii=False),
+                batch_images, body.independent, audit)
+            expected = {record['inventory_number'] for record in batch}
+            if len(comparison.matches) != len(batch) or {f.inventory_number for f in comparison.matches} != expected:
+                raise ValueError('Visual comparison did not cover every selected candidate')
+            for finding in comparison.matches:
+                target = by_number[finding.inventory_number]
+                enriched = dict(target)
+                target_meta = intel.catalog(target.get('catalog_data'))
+                target_meta['identity'] = {**target_meta.get('identity', {}), **{k:v for k,v in finding.existing_identity.model_dump().items() if v}}
+                enriched['catalog_data'] = json.dumps(target_meta)
+                relation, differences = intel.relation_guard(incoming, enriched)
+                data = finding.model_dump()
+                if relation:
+                    data['classification'] = relation
+                    data['differences'] = unite([*data['differences'], *differences])
+                for peer in opinions.get(finding.inventory_number, []):
+                    if peer.get('status')!='ok':
+                        continue
+                    peer_record={**target,'catalog_data':json.dumps({**target_meta,'identity':peer.get('existing_identity',{})})}
+                    peer_relation,peer_differences=intel.relation_guard(incoming,peer_record)
+                    if peer_relation and data['classification']=='exact':
+                        data['classification']='uncertain'
+                        data['missing_evidence'].append('An independent reviewer reported a conflicting variant: '+' '.join(peer_differences))
+                problems = photo_errors[finding.inventory_number]
+                data['missing_evidence'] = unite([*data['missing_evidence'], *problems])
+                if not paths_by_number[finding.inventory_number]:
+                    data['missing_evidence'].append('No saved photograph is available for visual confirmation.')
+                if data['classification']=='exact' and not intel.exact_anchor(incoming,target,finding.existing_identity.model_dump()):
+                    data['missing_evidence'].append('A matching specific board/module identity or SKU is required; a shared chip number is insufficient.')
+                if data['classification']=='exact' and (data['confidence']!='high' or data['missing_evidence']):
+                    data['classification']='uncertain'
+                data['can_merge'] = (data['classification'] == 'exact' and data['confidence'] == 'high'
+                                     and not data['missing_evidence'] and bool(data['merged_description'].strip())
+                                     and not body.exclude_id)
+                data['existing_labels'] = transcribed_labels(finding.existing_labels, paths_by_number[finding.inventory_number])
+                data.update({'component': target, 'provider': provider,
+                             'provider_findings':opinions.get(finding.inventory_number, []),
+                             'target_fingerprint': intel.record_fingerprint(target),
+                             'photos_reviewed': len(paths_by_number[finding.inventory_number])})
+                findings.append(data)
+        ordering = {'exact':0, 'uncertain':1, 'related':2, 'different':3}
+        findings.sort(key=lambda f:(ordering[f['classification']], f['inventory_number']))
+        result = {'draft': incoming, 'matches': findings, 'excluded': excluded,
+                  'catalog_scanned': len(records), 'visually_reviewed': len(selected),
+                  'provider': identifier, 'confidence': profile.confidence, 'uncertainty': profile.uncertainty,
+                  'source_component_id': body.exclude_id, 'draft_fingerprint': intel.fingerprint(incoming, UPLOADS)}
+        with db() as con:
+            con.execute('UPDATE intake_reviews SET status=?,result_json=? WHERE id=?',
+                        ('complete', json.dumps(result, ensure_ascii=False), body.review_id))
+        return {'review_id': body.review_id, 'status':'complete', **result}
+    except Exception as error:
+        message = str(error) if isinstance(error, ValueError) else 'AI review failed (' + type(error).__name__ + ')'
+        with db() as con:
+            con.execute('UPDATE intake_reviews SET status=?,error=? WHERE id=?', ('failed', message[:2000], body.review_id))
+        raise HTTPException(502, message[:2000] + '. Your stock was not changed.') from error
+
+
+def combined_catalog(old, incoming, finding):
+    left, right = intel.catalog(old.get('catalog_data')), intel.catalog(incoming.get('catalog_data'))
+    result = {**right, **left}
+    result['identity'] = {**right.get('identity', {}), **{k:v for k,v in left.get('identity', {}).items() if v}}
+    result['labels'] = unite([*left.get('labels', []), *right.get('labels', []), *finding.get('existing_labels', [])])
+    result['photos'] = list(dict.fromkeys([*intel.photo_paths(old), *intel.photo_paths(incoming)]))
+    sources, uses = {}, []
+    for data in (left, right):
+        mapping = {}
+        for source in data.get('sources', []):
+            url = intel.safe_source(source.get('url', ''))
+            if not url:
+                continue
+            reference_id = 'R' + hashlib.sha256(url.encode()).hexdigest()[:16]
+            mapping[source.get('id')] = reference_id
+            sources.setdefault(url, {**source, 'id': reference_id})
+        for use in data.get('use_cases', []):
+            uses.append({**use, 'source_ids': [mapping[s] for s in use.get('source_ids', []) if s in mapping]})
+    result['sources'] = list(sources.values())
+    result['use_cases'] = unite(uses)
+    return intel.normalize_catalog(result)
+
+
+def merge_plan(con, review_id, body):
+    row = intake_row(con, review_id)
+    if row['status'] != 'complete':
+        raise HTTPException(409, 'This intake review is not ready for a merge')
+    result = json.loads(row['result_json'])
+    if result.get('source_component_id'):
+        raise HTTPException(409, 'Only a new arrival can add stock; editing an existing entry cannot duplicate its stock')
+    incoming = body.incoming.model_dump()
+    try:
+        same = intel.fingerprint(incoming, UPLOADS) == result['draft_fingerprint']
+    except ValueError as error:
+        raise HTTPException(409, str(error)) from error
+    if not same:
+        raise HTTPException(409, 'Identifying information or photographs changed. Review the matches again before merging.')
+    target = get_component(con, body.target_id)
+    finding = next((f for f in result['matches'] if f['component']['id'] == body.target_id), None)
+    if not finding or not finding['can_merge'] or finding['classification'] != 'exact':
+        raise HTTPException(409, 'Only a high-confidence exact visual match can add stock. Save different variants separately.')
+    if intel.record_fingerprint(target) != finding['target_fingerprint']:
+        raise HTTPException(409, 'The saved entry changed after review. Review the current information again.')
+    if intel.relation_guard(incoming, target)[0] in ('different', 'related', 'uncertain'):
+        raise HTTPException(409, 'Identifying evidence does not support an exact merge')
+    if incoming['quantity'] < 1:
+        raise HTTPException(422, 'Enter at least one incoming unit')
+    destination = target['location'] or incoming['location']
+    move_required = bool(incoming['location'] and target['location'] and incoming['location'] != target['location'])
+    use_cases = '\n\n'.join(dict.fromkeys(s for s in (target['use_case'], incoming['use_case']) if s))
+    merged = {**target, 'notes':finding['merged_description'], 'use_case':use_cases,
+              'quantity':target['quantity'] + incoming['quantity'], 'location':destination,
+              'image':target['image'] or incoming['image'], 'image_back':target['image_back'] or incoming['image_back'],
+              'catalog_data':combined_catalog(target, incoming, finding)}
+    try:
+        Component(**{k:merged[k] for k in FIELDS})
+    except ValueError as error:
+        raise HTTPException(422, 'Combined information exceeds a field limit; keep the entries separate or shorten the previewed text') from error
+    return {'target':target, 'incoming':incoming, 'merged':merged,
+            'before':target['quantity'], 'added':incoming['quantity'], 'after':merged['quantity'],
+            'location':destination, 'move_required':move_required,
+            'target_fingerprint':intel.record_fingerprint(target),
+            'description':finding['merged_description'], 'labels':intel.catalog(merged['catalog_data']).get('labels', [])}
+
+
+@app.post('/api/intake/reviews/{review_id}/merge-preview')
+def preview_merge(review_id: str, body: MergeRequest):
+    with db() as con:
+        return merge_plan(con, review_id, body)
+
+
+@app.post('/api/intake/reviews/{review_id}/merge')
+def apply_merge(review_id: str, body: MergeRequest):
+    if not body.approved:
+        raise HTTPException(422, 'Review the quantity, destination and description, then confirm Merge')
+    with db() as con:
+        con.execute('BEGIN IMMEDIATE')
+        existing = con.execute('SELECT * FROM merge_events WHERE review_id=?', (review_id,)).fetchone()
+        if existing:
+            if existing['component_id'] != body.target_id:
+                raise HTTPException(409, 'This arrival was already added to another entry')
+            payload = json.loads(existing['payload'])
+            return {'component':get_component(con, body.target_id), 'receipt':payload['receipt'], 'already_applied':True}
+        plan = merge_plan(con, review_id, body)
+        if body.expected_target_fingerprint != plan['target_fingerprint']:
+            raise HTTPException(409, 'The entry changed since the merge preview. Refresh the preview before confirming.')
+        if plan['move_required'] and not body.destination_confirmed:
+            raise HTTPException(409, 'Confirm that the added units will be stored with the existing units at ' + plan['location'])
+        merged = plan['merged']
+        event_id = uuid.uuid4().hex
+        stamp = now()
+        receipt = {'event_id':event_id, 'before':plan['before'], 'added':plan['added'],
+                   'after':plan['after'], 'location':plan['location'], 'inventory_number':plan['target']['inventory_number']}
+        # Capture every original field and reference before changing the description.
+        payload = {'before':plan['target'], 'incoming':plan['incoming'], 'after':merged, 'receipt':receipt}
+        con.execute('UPDATE components SET ' + ','.join(k+'=?' for k in FIELDS) + ',updated_at=? WHERE id=?',
+                    [merged[k] for k in FIELDS] + [stamp, body.target_id])
+        con.execute('INSERT INTO merge_events VALUES (?,?,?,?,?)',
+                    (event_id, body.target_id, review_id, stamp, json.dumps(payload, ensure_ascii=False)))
+        con.execute('UPDATE intake_reviews SET status=?,merged_component_id=? WHERE id=?', ('merged', body.target_id, review_id))
+        result = get_component(con, body.target_id)
+    events.publish()
+    return {'component':result, 'receipt':receipt, 'already_applied':False}
+
+
+@app.get('/api/components/{ident}/merge-history')
+def merge_history(ident: str):
+    with db() as con:
+        rows = con.execute('SELECT id,created_at,payload FROM merge_events WHERE component_id=? ORDER BY created_at DESC LIMIT 50', (ident,)).fetchall()
+    return [{'id':row['id'], 'created_at':row['created_at'], **json.loads(row['payload'])} for row in rows]
+
+
+@app.post('/api/use-case-research')
+async def use_case_research(component: Component):
+    request_id = uuid.uuid4().hex
+    def audit(provider, event, **details):
+        log_ai_event(request_id, provider, 'research_' + event, **details)
+    try:
+        return await intel.research_uses(component.model_dump(), audit)
+    except (ValueError, httpx.HTTPError) as error:
+        message = str(error) if isinstance(error, ValueError) else 'Provider web research is unavailable'
+        raise HTTPException(502, message + '. Existing use cases were preserved.') from error

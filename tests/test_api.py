@@ -28,6 +28,7 @@ class ApiTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         shutil.copy(ROOT / 'app.py', self.root)
+        shutil.copy(ROOT / 'intelligence.py', self.root)
         shutil.copytree(ROOT / 'static', self.root / 'static')
         spec = importlib.util.spec_from_file_location('isolated_api', self.root / 'app.py')
         self.module = importlib.util.module_from_spec(spec)
@@ -95,7 +96,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.client.get('/api/components', params={'q': 'drawer opens'}).json(), [created])
         updated = self.client.put(path, json={'name': created['name'], 'quantity': 3}).json()
         self.assertEqual(updated['use_case'], example)
-        self.assertEqual(self.client.put(path, json={'name': created['name'], 'use_case': 'x' * 5001}).status_code, 422)
+        self.assertEqual(self.client.put(path, json={'name': created['name'], 'use_case': 'x' * 30001}).status_code, 422)
         cleared = self.client.put(path, json={'name': created['name'], 'use_case': ''}).json()
         self.assertEqual(cleared['use_case'], '')
 

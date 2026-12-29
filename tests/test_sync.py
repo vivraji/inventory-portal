@@ -22,6 +22,7 @@ class SyncTests(unittest.TestCase):
         cls.temp = tempfile.TemporaryDirectory()
         cls.root = Path(cls.temp.name)
         shutil.copy(ROOT / 'app.py', cls.root)
+        shutil.copy(ROOT / 'intelligence.py', cls.root)
         shutil.copytree(ROOT / 'static', cls.root / 'static')
         sock = socket.socket()
         sock.bind(('127.0.0.1', 0))
