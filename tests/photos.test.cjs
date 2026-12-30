@@ -134,7 +134,8 @@ test('AI prefills descriptive metadata and preserves stock and organization', ()
     assert.equal(fields.category.value, 'Microcontrollers');
     assert.equal(fields.manufacturer.value, 'Espressif');
     assert.equal(fields.model.value, 'ESP32-WROOM');
-    assert.equal(fields.notes.value, 'Visible USB connector and antenna.');
+    assert.match(fields.notes.value, /existing notes/);
+    assert.match(fields.notes.value, /Visible USB connector and antenna/);
     for (const key of ['quantity','min_quantity','location','project','vendor','price','datasheet'])
         assert.equal(fields[key].value, 'existing ' + key);
 });
@@ -144,9 +145,9 @@ test('missing, empty, or invalid AI metadata does not clear existing fields', ()
     const fields = {name: {value: 'Old name'}, manufacturer: {value: 'Known maker'}, notes: {value: 'My notes'}};
     const result = prefill({elements: {namedItem: key => fields[key]}}, {
         name: 'New name', manufacturer: '', notes: {unexpected: 'object'}
-    });
-    assert.equal(result.length, 1);
-    assert.equal(fields.name.value, 'New name');
+    }, {preserveExisting:true});
+    assert.equal(result.length, 0);
+    assert.equal(fields.name.value, 'Old name');
     assert.equal(fields.manufacturer.value, 'Known maker');
     assert.equal(fields.notes.value, 'My notes');
 });
@@ -159,7 +160,7 @@ function formFixture(overrides = {}) {
 }
 
 test('long AI labels fit API limits while complete suggestions are preserved in notes', () => {
-    const h = setup(), {fields, form} = formFixture({notes:'My existing note'});
+    const h = setup(), {fields, form} = formFixture({name:'', category:'', manufacturer:'', model:'', notes:'My existing note'});
     const suggestion = {name:'N'.repeat(200), category:'C'.repeat(95),
         manufacturer:'M'.repeat(130), model:'Part description '.repeat(15)};
     h.prefill(form, suggestion);
@@ -175,7 +176,8 @@ test('long AI labels fit API limits while complete suggestions are preserved in 
 test('oversized notes stay intact and get an actionable validation message', () => {
     const h = setup(), {fields, form} = formFixture();
     h.prefill(form, {name:'Board', notes:'n'.repeat(5001)});
-    assert.equal(fields.notes.value.length, 5001);
+    assert.ok(fields.notes.value.length > 5000);
+    assert.ok(fields.notes.value.includes('n'.repeat(5001)));
     assert.match(h.errors(form)[0], /Notes must be at most 5000 characters/);
 });
 
@@ -203,7 +205,7 @@ test('API validation details show the field and constraint without echoing submi
 });
 
 test('AI label shortening preserves Unicode characters at the server limit', () => {
-    const h = setup(), {fields, form} = formFixture();
+    const h = setup(), {fields, form} = formFixture({name:'',notes:''});
     const full = 'n'.repeat(179) + '🔌' + ' extra';
     h.prefill(form,{name:full});
     assert.equal(Array.from(fields.name.value).length,180);

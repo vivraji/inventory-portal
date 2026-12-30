@@ -6,16 +6,15 @@ Maintain a professional electronics/microcontroller inventory on the owner's Mac
 mini, usable from Mac and iPhone over the trusted home network. Preserve all
 existing inventory, photographs and local configuration throughout development.
 
-The latest verified deployed application is **Build 6** from commit `cc8311a`.
-It fixes card details/Edit for returning browsers by refreshing the shared script
-URL, and retains Build 5's precise intake, reviewed merges and sourced use cases.
+The latest verified deployed application is **Build 11**.
+It adds guarded Gemini saved-item identification enrichment to Build 10's Gemini
+grounded use-case retrieval and Claude-only fallback behavior.
 [Release notes](RELEASE_NOTES.md) describe source changes;
 [deployment history](DEPLOYMENTS.md) records verified runtime updates.
 
-Build 6 was deployed from Arrakis with explicit owner approval on 2026-12-29.
-Recovery and live checks verified every saved detail and populated edit field for
-all 106 components across Chromium/WebKit at desktop and phone widths, without
-saving changes. The complete database and retained private files were unchanged.
+Build 11 was deployed from Arrakis on 2026-12-30 with a fresh verified backup.
+The database/schema fingerprint and logical data were unchanged, 233 photos were
+verified, and private configuration was preserved. See deployment history.
 
 ## Architecture
 
@@ -25,7 +24,7 @@ saving changes. The complete database and retained private files were unchanged.
 | Client | Vanilla JavaScript in `static/index.html`, `sync.js`, `photos.js`, `compare.js`, `search.js`, `reviews.js` and `viewport.js`; styles in `static/styles.css` |
 | Data | `data/inventory.db`, local `data/uploads/`, private logs and optional manual reports |
 | Hosting | Source/build/deployment on Arrakis; Python 3.12 image and image-only Compose on the mini; persistent `./data:/app/data`; port `8000:8000` |
-| AI | Claude primary/OpenAI backup for photo identification; independent selected providers for metadata pair reviews |
+| AI | Gemini primary when configured; Claude/OpenAI fallbacks and independent component-review checks |
 | Build 1 additions | Packaged `static/release-notes.json`, `build.js`, release-notes HTML/JS, `/api/build`, `/api/releases`, `/release-notes` |
 | Verification | Isolated Python API/SSE tests, Node tests, Chromium/WebKit fixtures and GitHub Actions |
 
@@ -45,7 +44,7 @@ identity, observed evidence, original labels, reference photos and researched so
 
 ## Build 5 contracts
 
-Build 7 is prepared but not deployed. Its stricter matching policy treats known
+Build 7's matching policy treats known
 different functions as different, requires positive shared-function/family evidence
 for related findings, never promotes negative/uncertain reviewer verdicts, and caps
 confidence at the weakest reviewer. Only high-confidence exact/related findings
@@ -58,11 +57,17 @@ again. `/api/intake/reviews/latest` recovers the last completed/merged review wi
 an AI call; the UI restores completed drafts and blocks reuse of merged arrivals.
 Generic chip numbers/partial board names cannot anchor exact merges, and identity
 conflicts stay visible for human review rather than overwriting original evidence.
+Build 8 prevents recovering or merging an arrival already saved as a separate
+inventory entry. Build 9 preserves finite Pydantic choices as provider JSON
+Schema enums for classification, confidence and use-case compatibility. Its first
+live Gemini request returned HTTP 429; after credits were added, a follow-up
+succeeded. The final review stayed unresolved because Claude's confidence was
+lower than Gemini/OpenAI's.
 
 - The new explicit intake action retains original photos and labels, identifies
   the draft, scans catalog identity metadata and visually reviews up to 16
   shortlisted candidates (four per batch). Default independent comparisons use
-  both configured providers; disagreement/failure becomes uncertain.
+  all configured providers; disagreement/failure becomes uncertain.
 - Silicon-variant conflicts are different. Form factor, revision, module, memory,
   antenna and electrical differences remain separate stock. Generic shared chips
   cannot establish an exact match. Exact requires high confidence, no missing
@@ -140,10 +145,17 @@ are temporary in legacy identify-only requests unless explicitly retained by the
 form save or new intake workflow; old single-file API
 requests remain supported. HEIC conversion and dedicated camera capture are planned.
 
-Use Claude first, then OpenAI if Claude is unconfigured, fails, times out or returns
-unusable output. Low confidence alone does not cause fallback. Disclose routing
-before photo submission and show provider, confidence, uncertainty, fallback reason
-and diagnostic ID. Ordinary photo storage remains local.
+Use Gemini first when `GEMINI_API_KEY` is configured, then Claude, then OpenAI as
+fallbacks for photo identification and structured synthesis. Component comparisons
+and explicit selected-item reviews can run all configured providers independently.
+Gemini is the primary source for final classification wording and polished
+descriptions, while any reviewer disagreement or failure remains unresolved and
+cannot merge stock. Use Gemini Google Search grounding and Gemini structured
+synthesis for use cases; fall back only to Claude if either Gemini step fails.
+OpenAI is not a use-case research fallback.
+Disclose routing before photo submission and show the primary reviewer, each
+independent result, confidence, uncertainty, fallback reason and diagnostic ID.
+Ordinary photo storage remains local.
 
 Prefill only name/category/manufacturer/model/notes; preserve existing fields for
 empty suggestions. Require user review and an explicit save. Do not infer stock,
@@ -152,9 +164,10 @@ and lengths: name 180, category 80, manufacturer/model 120 each, notes 5000,
 uncertainty 2000. Retain complete overlong labels in notes when possible; reject
 unusable results. Field-specific save errors retain drafts and photo choices.
 
-Use configured provider keys/models from `.env` via existing Compose environment
-settings. Current defaults are `claude-sonnet-5-5` and `gpt-4.1-mini`; account/model
-availability is external. Tests mock both providers and never incur routine charges.
+Use configured provider keys/models from the mini's private `.env` through existing
+Compose environment settings. Current defaults are `gemini-4-carbon`,
+`claude-sonnet-5-5` and `gpt-4.1-mini`; account/model availability is external.
+Tests mock every provider and never incur routine charges.
 
 ## Similarity, comparison and review
 
@@ -180,7 +193,7 @@ are evaluated with current fingerprints.
 
 The AI review menu and phone-visible button select 2–8 components and review every
 selected pair. Send only inventory numbers, names, categories, manufacturers,
-models and notes to Claude, OpenAI or both independently. Disclose paid calls and
+models and notes to Gemini, Claude, OpenAI or all configured reviewers independently. Disclose paid calls and
 metadata-only scope; do not send photographs, UUIDs, stock, storage or purchase data.
 There is no automatic fallback/retry, photographic re-identification or category edit.
 
@@ -251,7 +264,7 @@ the number. Track approval/deployment evidence separately from source release no
 | GET | `/api/similarity-reviews/{review_id}/report` | Download review findings as HTML |
 | GET | `/api/build`, `/api/releases`, `/release-notes` | Packaged build and release history; deployed |
 | POST/GET | `/api/intake/reviews`, `/api/intake/reviews/{id}` | Build 5 explicit visual intake and saved status |
-| GET | `/api/intake/reviews/latest` | Prepared Build 7: recover latest saved comparison without AI calls |
+| GET | `/api/intake/reviews/latest` | Build 7+: recover latest saved comparison without AI calls |
 | POST | `/api/intake/reviews/{id}/merge-preview`, `/api/intake/reviews/{id}/merge` | Build 5 exact merge preview and atomic confirmation |
 | GET | `/api/components/{id}/merge-history` | Build 5 retained arrivals and original snapshots |
 | POST | `/api/use-case-research` | Build 5 cited research preview; no inventory mutation |

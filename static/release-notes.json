@@ -1,5 +1,47 @@
 [
   {
+    "build_number": 11,
+    "date": "2026-12-30",
+    "title": "Safe Gemini enrichment for saved components",
+    "commit": null,
+    "changes": [
+      "A high-confidence Gemini Identify plus a corroborating independent high/medium reviewer automatically adds new exact manufacturer markings and fills only missing identity details; it never changes quantity or replaces populated identity fields.",
+      "Keep existing notes and labels, retain new identification photos/evidence, and show actual reviewer results. Other Identify outcomes remain editable suggestions; component comparisons still require approval."
+    ]
+  },
+  {
+    "build_number": 10,
+    "date": "2026-12-30",
+    "title": "Gemini-first use-case research with Claude fallback",
+    "commit": null,
+    "changes": [
+      "Use Gemini for grounded use-case search and structured synthesis. If Gemini search or synthesis fails, use Claude as the only fallback; OpenAI is not called for use-case research.",
+      "Show the provider used for source search and synthesis. Keep each use case tied to retrieved citations and preserve requirements, limitations and compatibility validation."
+    ]
+  },
+  {
+    "build_number": 9,
+    "date": "2026-12-30",
+    "title": "Gemini primary review and valid provider schemas",
+    "commit": null,
+    "changes": [
+      "Add Gemini as the primary multimodal reviewer for photo identification, intake comparison and explicit selected-item reviews. Keep Claude/OpenAI as independent checks.",
+      "Use Gemini first for final classification wording, polished descriptions and Google Search-grounded use-case research. Show its primary role across both review workflows; keep disagreements unresolved and stock merges disabled.",
+      "Send explicit allowed values for classification, confidence and use-case compatibility in structured-output schemas; keep local Pydantic validation as a second check."
+    ]
+  },
+  {
+    "build_number": 8,
+    "date": "2026-12-29",
+    "title": "Prevent reuse of an arrival already saved separately",
+    "commit": null,
+    "changes": [
+      "Recognize completed comparisons whose original analysis timestamp and photo references are already attached to a saved component, without changing review history.",
+      "Block recovery and stock merges for those already-saved arrivals, including earlier saved entries. A new arrival requires a new review; exact merges remain idempotent.",
+      "Retain Build 7's high-confidence-only matching, collapsed unresolved/excluded comparisons and all existing inventory data."
+    ]
+  },
+  {
     "build_number": 7,
     "date": "2026-12-29",
     "title": "Conservative component matching and saved-comparison recovery",

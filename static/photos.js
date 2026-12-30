@@ -42,11 +42,12 @@ function componentFormErrors(form) {
 }
 
 // Preserve long AI labels in notes rather than sending invalid fields or losing text.
-function prefillComponentMetadata(form, suggestion) {
+function prefillComponentMetadata(form, suggestion, {preserveExisting = false} = {}) {
     const filled = [], fullSuggestions = [];
     for (const key of ['name', 'category', 'manufacturer', 'model']) {
         const field = form.elements.namedItem(key);
-        if (field && typeof suggestion[key] === 'string' && suggestion[key].trim()) {
+        if (field && (!preserveExisting || !String(field.value || '').trim()) &&
+            typeof suggestion[key] === 'string' && suggestion[key].trim()) {
             const value = suggestion[key].trim();
             if (Array.from(value).length > COMPONENT_TEXT_LIMITS[key])
                 fullSuggestions.push(COMPONENT_LABELS[key] + ' (full AI suggestion): ' + value);
@@ -58,7 +59,10 @@ function prefillComponentMetadata(form, suggestion) {
     if (notes) {
         const suggested = typeof suggestion.notes === 'string' ? suggestion.notes.trim() : '';
         if (suggested || fullSuggestions.length) {
-            notes.value = [suggested || notes.value, ...fullSuggestions].filter(Boolean).join('\n\n');
+            const additions = [suggested, ...fullSuggestions].filter(Boolean)
+                .filter(value => !notes.value.includes(value));
+            if (additions.length) notes.value = [notes.value.trim(), 'AI identification details:\n' + additions.join('\n\n')]
+                .filter(Boolean).join('\n\n');
             filled.push('notes');
         }
     }

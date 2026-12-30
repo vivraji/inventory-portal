@@ -14,7 +14,7 @@ async function fixture(engine,classification='exact'){
  const browser=await engine.launch({headless:true});const page=await browser.newPage({viewport:{width:390,height:844}});
  const identity={chip:'ESP32-C3',board:'ESP32-C3 Super Mini',form_factor:'Super Mini'};
  let saved={id:'old',inventory_number:'INV-000001',name:'ESP32-C3 Super Mini',category:'Microcontroller Boards',manufacturer:'Maker',model:'ESP32-C3 Super Mini',notes:'Original description.',quantity:3,min_quantity:1,location:'A-1A.1',image:'/uploads/old.png',image_back:'',use_case:'Owner-written use case.',catalog_data:JSON.stringify({identity,photos:['/uploads/old.png'],labels:[{text:'ORIGINAL LABEL',photo:'/uploads/old.png'}]})};
- let records=[saved],reviews={},upload=0,mergeCalls=0,researchCalls=0;
+ let records=[saved],reviews={},upload=0,mergeCalls=0,researchCalls=0,identifyEnrichment=null;
  if(classification==='different')saved=records[0]={...saved,name:'TFT LCD display module',model:'DISPLAY-A',catalog_data:JSON.stringify({identity:{function:'color LCD display',interfaces:'SPI'}})};
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/uploads/**',route=>route.fulfill({contentType:'image/png',body:png}));
@@ -23,6 +23,12 @@ async function fixture(engine,classification='exact'){
   const body=method!=='GET'&&(request.headers()['content-type']||'').includes('application/json')?request.postDataJSON():{};
   const send=(data,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
   if(uri==='/api/events')return route.fulfill({contentType:'text/event-stream',body:'retry: 3000\n\n'});
+  if(uri==='/api/upload')return send({image:'/uploads/identified.png'});
+  if(uri==='/api/identify')return send({provider:'gemini',confidence:'high',auto_enrich_eligible:true,
+   independent_review:{provider:'claude',confidence:'medium',corroborates:true},name:'Different suggested name',category:'Other',
+   manufacturer:'Different maker',model:'Different model',notes:'Fresh visible markings.',identity:{chip:'ESP32-C3',function:'temperature sensing'},
+   labels:[{text:'NEW EXACT LABEL',kind:'manufacturer',photo_index:0}],uncertainty:'',diagnostic_id:'identify-test'});
+  if(uri.endsWith('/identify-enrichment')){identifyEnrichment=body;return send(saved)}
   if(uri==='/api/build')return send({build_number:5});
   if(uri==='/api/stats')return send({types:records.length,units:records.reduce((s,c)=>s+c.quantity,0),low_stock:0,categories:['Microcontroller Boards'],locations:records.map(c=>c.location)});
   if(uri==='/api/components/relationships')return send({});
@@ -52,15 +58,28 @@ async function fixture(engine,classification='exact'){
    return send({component:saved,receipt:{inventory_number:saved.inventory_number,before,added:body.incoming.quantity,after:saved.quantity,location:saved.location}});
   }
   if(uri==='/api/use-case-research'){
-   researchCalls++;return send({summary:'Sourced applications.',use_case:'Environmental monitor\nUse a compatible sensor.\nhttps://github.com/example/monitor',use_cases:[{title:'Environmental monitor',description:'Collect and publish measurements.',requirements:'Compatible sensor.',limitations:'Confirm pinout.',compatibility:'adaptation_required',source_ids:['R1']}],sources:[{id:'R1',title:'Project README',url:'https://github.com/example/monitor',kind:'github'}],provider:'claude',researched_at:'2026-12-29T00:00:00Z',uncertainty:'Check exact-board support.'});
+   researchCalls++;return send({summary:'Sourced applications.',use_case:'Environmental monitor\nUse a compatible sensor.\nhttps://github.com/example/monitor',use_cases:[{title:'Environmental monitor',description:'Collect and publish measurements.',requirements:'Compatible sensor.',limitations:'Confirm pinout.',compatibility:'adaptation_required',source_ids:['R1']}],sources:[{id:'R1',title:'Project README',url:'https://github.com/example/monitor',kind:'github'}],provider:'claude',summarizer:'claude',researched_at:'2026-12-29T00:00:00Z',uncertainty:'Check exact-board support.'});
   }
   return send({});
  });
  return {page,browser,server,url:'http://127.0.0.1:'+server.address().port,errors,
-  stats:()=>({records,mergeCalls,researchCalls,reviewCalls:Object.keys(reviews).length}),close:async()=>{await browser.close();await new Promise(r=>server.close(r))}};
+  stats:()=>({records,mergeCalls,researchCalls,reviewCalls:Object.keys(reviews).length,identifyEnrichment}),close:async()=>{await browser.close();await new Promise(r=>server.close(r))}};
 }
 
 for(const [name,engine] of Object.entries({chromium,webkit})){
+ test(name+': high-confidence Gemini Identify enriches the saved item without a stock merge',async()=>{
+  const f=await fixture(engine);try{
+   const {page}=f;await page.goto(f.url);await page.waitForFunction(()=>document.getElementById('types').textContent==='1');
+   await page.evaluate(()=>openForm('old'));
+   await page.locator('#photo').setInputFiles({name:'new-label.png',mimeType:'image/png',buffer:png});
+   await page.locator('#identifyBtn').click();
+   await page.waitForFunction(()=>document.getElementById('toast').textContent.includes('High-confidence Gemini identification merged'));
+   const request=f.stats().identifyEnrichment;assert.ok(request);assert.equal(request.provider,'gemini');assert.equal(request.confidence,'high');
+   assert.deepEqual(request.labels.map(label=>label.text),['NEW EXACT LABEL']);
+   assert.ok(request.photos.includes('/uploads/identified.png'));assert.equal(f.stats().mergeCalls,0);
+   assert.deepEqual(f.errors,[]);
+  }finally{await f.close()}
+ });
  test(name+': excluded and incomplete comparisons never appear as confident similar items; saved draft recovers without AI',async()=>{
   for(const classification of ['different','uncertain']){
    const f=await fixture(engine,classification);try{
@@ -131,6 +150,7 @@ for(const [name,engine] of Object.entries({chromium,webkit})){
    assert.equal(await page.getByRole('button',{name:/Preview merge/}).count(),0);
    await page.locator('[name=use_case]').fill('Owner-written use case.');await page.locator('#researchBtn').click();
    await page.getByRole('button',{name:'Append these use cases and references'}).waitFor();
+   assert.match(await page.locator('#researchPreview').innerText(),/Provider: claude/);
    assert.equal(await page.locator('[name=use_case]').inputValue(),'Owner-written use case.');
    await page.getByRole('button',{name:'Append these use cases and references'}).click();
    assert.match(await page.locator('[name=use_case]').inputValue(),/Owner-written use case\.[\s\S]*github.com/);

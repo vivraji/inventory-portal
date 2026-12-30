@@ -51,6 +51,28 @@ independent reviews to positive matches. Known different functions stay differen
 Keep unresolved/rejected results outside confirmed matches. Re-evaluate saved
 reviews on read/merge without rewriting their original evidence or charging AI.
 Do not silently repair conflicting inventory metadata; flag it for human review.
+Build 8 arrival provenance: a completed intake whose reviewed timestamp and
+original photo lineage are attached to an inventory entry is already saved.
+Recovery, merge and Create must reject reuse of that same arrival transactionally;
+a distinct new intake remains eligible. Preserve original review history.
+Provider structured-output schemas must preserve finite validation choices as
+JSON Schema enums when removing unsupported constraints; keep local Pydantic
+validation and never promote a malformed reviewer response.
+When configured, Gemini is the primary multimodal/research reviewer and its result
+is the base for final descriptions. Keep all configured providers as independent
+checks; disagreement or a failed reviewer remains unresolved and merge-disabled.
+For use-case research, call Gemini for grounded retrieval and structured synthesis;
+Claude is the only fallback and OpenAI must not be called for that workflow.
+Gemini credentials live only in the mini's private runtime environment, never in
+source, tests, the Mac checkout, or chat.
+
+Build 11 saved-item Identify policy: only high-confidence Gemini plus a
+corroborating independent high/medium result may automatically enrich an existing
+record. Preserve populated identity fields and notes, keep exact manufacturer
+markings with provenance, fill only missing identity details, retain the submitted
+photos, and never change quantity. Other Identify results stay as reviewable form
+suggestions. Selected-item comparisons and all stock merges still require explicit
+human approval.
 
 ## Data and operational safeguards
 
@@ -67,7 +89,7 @@ Do not silently repair conflicting inventory metadata; flag it for human review.
 - Tests must use temporary databases and upload directories, never the owner's
   `data/`. Importing `app.py` currently creates directories and initializes the
   configured database, so isolate storage before importing it in future tests.
-- Mock Claude and OpenAI in automated tests; do not send private photos or incur API charges
+- Mock Gemini, Claude and OpenAI in automated tests; do not send private photos or incur API charges
   as part of routine verification.
 
 ## Development workflow
@@ -88,7 +110,7 @@ Do not silently repair conflicting inventory metadata; flag it for human review.
   document that limitation and do not expose it to the public internet. Changes to
   deployment or network configuration require approval before being applied.
 - AI suggestions require human review. Keep ordinary photo storage local and make
-  sending photos to Claude/OpenAI an explicit user action with provider routing
+  sending photos to Gemini/Claude/OpenAI an explicit user action with provider routing
   disclosed before submission.
 
 ## Development priorities

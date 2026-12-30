@@ -7,6 +7,36 @@ Build 1 starts explicit application build numbering. Earlier releases had no dis
 build number and are identified by their application commit. Entries describe source
 contents, not proof of deployment; see [deployment history](DEPLOYMENTS.md) for verified releases.
 
+## Build 11 — Safe Gemini enrichment for saved components
+
+Date: 2026-12-30
+
+- A high-confidence Gemini Identify plus a corroborating independent high/medium reviewer automatically adds new exact manufacturer markings and fills only missing identity details; it never changes quantity or replaces populated identity fields.
+- Keep existing notes and labels, retain new identification photos/evidence, and show actual reviewer results. Other Identify outcomes remain editable suggestions; component comparisons still require approval.
+
+## Build 10 — Gemini-first use-case research with Claude fallback
+
+Date: 2026-12-30
+
+- Use Gemini for grounded use-case search and structured synthesis. If Gemini search or synthesis fails, use Claude as the only fallback; OpenAI is not called for use-case research.
+- Show the provider used for source search and synthesis. Keep each use case tied to retrieved citations and preserve requirements, limitations and compatibility validation.
+
+## Build 9 — Gemini primary review and valid provider schemas
+
+Date: 2026-12-30
+
+- Add Gemini as the primary multimodal reviewer for photo identification, intake comparison and explicit selected-item reviews. Keep Claude/OpenAI as independent checks.
+- Use Gemini first for final classification wording, polished descriptions and Google Search-grounded use-case research. Show its primary role across both review workflows; keep disagreements unresolved and stock merges disabled.
+- Send explicit allowed values for classification, confidence and use-case compatibility in structured-output schemas; keep local Pydantic validation as a second check.
+
+## Build 8 — Prevent reuse of an arrival already saved separately
+
+Date: 2026-12-29
+
+- Recognize completed comparisons whose original analysis timestamp and photo references are already attached to a saved component, without changing review history.
+- Block recovery and stock merges for those already-saved arrivals, including earlier saved entries. A new arrival requires a new review; exact merges remain idempotent.
+- Retain Build 7's high-confidence-only matching, collapsed unresolved/excluded comparisons and all existing inventory data.
+
 ## Build 7 — Conservative component matching and saved-comparison recovery
 
 Date: 2026-12-29

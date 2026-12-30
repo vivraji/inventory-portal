@@ -35,11 +35,11 @@
         const modal=node('div','','modal review-modal');modal.setAttribute('role','dialog');modal.setAttribute('aria-modal','true');modal.setAttribute('aria-labelledby','reviewTitle');
         const header=node('div','','modalhead'),title=node('h2','AI similarity review');title.id='reviewTitle';const close=node('button','Close','btn');close.type='button';close.onclick=closeAIReview;header.append(title,close);modal.append(header);
         modal.append(node('p','Select 2–8 components. All selected pairs will be reviewed, including pairs not currently linked. Only inventory numbers, names, categories, manufacturers, models and notes are sent. Photos, stock and storage are not sent.'));
-        modal.append(node('p','Paid API calls: “Both” sends the same metadata to Claude and OpenAI independently. No fallback calls or inventory changes occur automatically. Review results before applying relationship decisions.','notice'));
+        modal.append(node('p','Paid API calls: “All configured” sends the same metadata to Gemini, Claude and OpenAI independently. Gemini is the primary reviewer when configured. No fallback calls or inventory changes occur automatically. Review results before applying relationship decisions.','notice'));
         const search=node('input','', 'field');search.id='reviewSearch';search.placeholder='Search components to select';search.setAttribute('aria-label','Search review components');search.oninput=selection;
         const list=node('div','','review-components');list.id='reviewComponents';modal.append(search,list);
         const providerLabel=node('label','Review with');const provider=document.createElement('select');provider.id='reviewProvider';provider.className='field';
-        for(const [value,text] of [['both','Both: Claude and OpenAI'],['claude','Claude only'],['openai','OpenAI only']])provider.add(new Option(text,value));providerLabel.append(provider);modal.append(providerLabel);
+        for(const [value,text] of [['both','All configured reviewers'],['gemini','Gemini only'],['claude','Claude only'],['openai','OpenAI only']])provider.add(new Option(text,value));providerLabel.append(provider);modal.append(providerLabel);
         const run=node('button','Run AI review','btn primary');run.type='button';run.id='runReview';run.onclick=runReview;modal.append(run);
         const message=node('p','','notice');message.id='reviewStatus';message.setAttribute('role','status');modal.append(message);
         const historyLabel=node('label','Saved reviews (latest 20)');const saved=document.createElement('select');saved.id='reviewHistory';saved.className='field';
@@ -59,13 +59,13 @@
         current=review;const root=el('reviewResults');root.replaceChildren();
         status('Saved review · '+new Date(review.created_at).toLocaleString()+'. Metadata only. Choose classifications and check the pairs you want to apply.');
         const download=node('a','Download HTML review report','btn');download.href='/api/similarity-reviews/'+encodeURIComponent(review.id)+'/report';root.append(download);
-        for(const provider of review.providers){root.append(node('p',provider.provider+' · '+provider.model+' · '+(provider.status==='success'?'Complete':provider.error),'notice'))}
+        for(const provider of review.providers){root.append(node('p',(provider.role==='primary'?'Primary reviewer: ':'Independent reviewer: ')+provider.provider+' · '+provider.model+' · '+(provider.status==='success'?'Complete':provider.error),'notice'))}
         for(const pair of review.pairs){
             const section=node('section','','review-pair');section.append(node('h3',pair.pair_id+' · '+pair.left.inventory_number+' ↔ '+pair.right.inventory_number));
             section.append(node('p',pair.left.name+' ↔ '+pair.right.name));
             const grid=node('div','','review-grid');let usable=false;
             for(const provider of review.providers){
-                const panel=node('article');panel.append(node('h4',provider.provider));const result=provider.results.find(r=>r.pair_id===pair.pair_id);
+                const panel=node('article');panel.append(node('h4',(provider.role==='primary'?'Primary · ':'Independent · ')+provider.provider));const result=provider.results.find(r=>r.pair_id===pair.pair_id);
                 if(result){usable=true;panel.append(node('strong',labels[result.verdict]+' · '+result.confidence+' confidence'));
                     for(const [key,label] of [['reason','Reason'],['differences','Differences'],['evidence_needed','Evidence needed']])panel.append(node('p',label+': '+result[key]));
                 }else panel.append(node('p',provider.error||'No usable result'));grid.append(panel);

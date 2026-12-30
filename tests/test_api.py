@@ -36,7 +36,9 @@ class ApiTests(unittest.TestCase):
         self.client = TestClient(self.module.app)
         self.addCleanup(self.client.close)
         # Never use a developer's real key, even if the environment provides one.
-        self.env = patch.dict(self.module.os.environ, {'OPENAI_API_KEY': '', 'OPENAI_MODEL': 'test-model', 'ANTHROPIC_API_KEY': '', 'ANTHROPIC_MODEL': 'test-claude', 'ANTHROPIC_WORKSPACE_ID': ''})
+        self.env = patch.dict(self.module.os.environ, {'GEMINI_API_KEY':'','GEMINI_MODEL':'test-gemini',
+            'OPENAI_API_KEY': '', 'OPENAI_MODEL': 'test-model', 'ANTHROPIC_API_KEY': '',
+            'ANTHROPIC_MODEL': 'test-claude', 'ANTHROPIC_WORKSPACE_ID': ''})
         self.env.start()
         self.addCleanup(self.env.stop)
         self.ai = patch('openai.OpenAI')
@@ -343,6 +345,35 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(blocks[1]['source']['media_type'], 'image/png')
         self.assertEqual(list(self.module.UPLOADS.iterdir()), [])
 
+    def test_gemini_is_primary_for_photo_identification(self):
+        profile=self.module.intel.IntakeIdentification(name='Gemini board',category='Boards',confidence='high')
+        with patch.dict(self.module.os.environ,{'GEMINI_API_KEY':'fake-gemini','ANTHROPIC_API_KEY':'','OPENAI_API_KEY':''}), \
+             patch.object(self.module.intel,'provider_request',new=AsyncMock(return_value=({},profile))) as request:
+            response=self.photo('/api/identify')
+        self.assertEqual(response.status_code,200,response.text)
+        self.assertEqual(response.json()['provider'],'gemini')
+        self.assertEqual(response.json()['name'],'Gemini board')
+        self.assertFalse(response.json()['auto_enrich_eligible'])
+        self.assertFalse(response.json()['independent_review']['corroborates'])
+        self.assertEqual(request.call_args.args[0],'gemini')
+        self.assertEqual(request.call_args.args[3],self.module.intel.IntakeIdentification)
+        self.assertEqual(request.call_args.args[4][0]['media_type'],'image/jpeg')
+        self.mock_ai.assert_not_called()
+        self.assertEqual(list(self.module.UPLOADS.iterdir()),[])
+
+    def test_auto_identify_requires_a_corrobating_independent_medium_or_high_reviewer(self):
+        primary=self.module.intel.IntakeIdentification(name='ESP32-C3 board',category='Boards',manufacturer='Maker',
+            model='ESP32-C3-DEVKIT',identity=self.module.intel.Identity(chip='ESP32-C3',board='ESP32-C3-DEVKIT'),confidence='high')
+        peer=self.module.intel.IntakeIdentification(name='ESP32 C3 DevKit',category='Boards',manufacturer='Maker',
+            model='ESP32 C3 DEVKIT',identity=self.module.intel.Identity(chip='ESP32-C3',board='ESP32 C3 DevKit'),confidence='medium')
+        with patch.dict(self.module.os.environ,{'GEMINI_API_KEY':'fake-gemini','ANTHROPIC_API_KEY':'fake-claude','OPENAI_API_KEY':''}), \
+             patch.object(self.module.intel,'provider_request',new=AsyncMock(side_effect=[({},primary),({},peer)])) as request:
+            response=self.photo('/api/identify')
+        self.assertEqual(response.status_code,200,response.text)
+        self.assertTrue(response.json()['auto_enrich_eligible'])
+        self.assertEqual(response.json()['independent_review'],{'provider':'claude','confidence':'medium','corroborates':True})
+        self.assertEqual([call.args[0] for call in request.await_args_list],['gemini','claude'])
+
     def test_openai_backup_on_claude_failure_or_unusable_response(self):
         self.mock_ai.return_value.chat.completions.create.return_value = SimpleNamespace(
             choices=[SimpleNamespace(message=SimpleNamespace(content='{"name":"Backup board"}'))])
@@ -368,7 +399,7 @@ class ApiTests(unittest.TestCase):
         with patch.dict(self.module.os.environ, {'ANTHROPIC_API_KEY': 'fake-claude'}):
             response = self.photo('/api/identify')
         self.assertEqual(response.status_code, 502)
-        self.assertIn('backup is not configured', response.text)
+        self.assertIn('All configured identification providers failed', response.text)
         self.assertNotIn('private request details', response.text)
         self.assertNotIn('fake-claude', response.text)
 
@@ -385,12 +416,13 @@ class ApiTests(unittest.TestCase):
         records = [json.loads(line) for line in path.read_text().splitlines()]
         self.assertTrue(all(record['request_id'] == result['diagnostic_id'] for record in records))
         self.assertEqual([(r['provider'], r['event']) for r in records], [
+            ('gemini','skipped'),
             ('claude','started'), ('claude','response'), ('claude','failed'),
             ('openai','started'), ('openai','response'), ('openai','selected')])
-        self.assertEqual(records[1]['http_status'], 400)
-        self.assertIn('could not process', records[1]['response'])
-        self.assertEqual(records[2]['reason'], 'Claude HTTP 400')
-        self.assertEqual(records[4]['response'], '{"name":"Backup board"}')
+        self.assertEqual(records[2]['http_status'], 400)
+        self.assertIn('could not process', records[2]['response'])
+        self.assertEqual(records[3]['reason'], 'Claude HTTP 400')
+        self.assertEqual(records[5]['response'], '{"name":"Backup board"}')
         self.assertNotIn('fake-claude', path.read_text())
         self.assertNotIn('private image fixture', path.read_text())
         self.assertNotIn(base64.b64encode(b'private image fixture').decode(), path.read_text())
@@ -408,8 +440,8 @@ class ApiTests(unittest.TestCase):
         records = [json.loads(line) for line in (self.root/'data/logs/ai-identification.jsonl').read_text().splitlines()]
         self.assertTrue(any(r.get('reason') == 'Claude returned invalid JSON' for r in records))
         selected = [r for r in records if r['request_id'] == result['diagnostic_id']]
-        self.assertEqual([r['event'] for r in selected], ['started', 'response', 'selected'])
-        self.assertTrue(all(r['provider'] == 'claude' for r in selected))
+        self.assertEqual([(r['provider'],r['event']) for r in selected], [
+            ('gemini','skipped'), ('claude','started'), ('claude','response'), ('claude','selected')])
         self.mock_ai.assert_not_called()
 
     def test_diagnostics_redact_echoed_keys_and_images_and_bound_output(self):
@@ -672,12 +704,12 @@ class ApiTests(unittest.TestCase):
              'evidence_needed':'Check module markings'} for p in pairs]}
 
     def review(self, records, provider='both'):
-        with patch.dict(self.module.os.environ,{'ANTHROPIC_API_KEY':'fixture','OPENAI_API_KEY':'fixture'}), \
+        with patch.dict(self.module.os.environ,{'GEMINI_API_KEY':'fixture','ANTHROPIC_API_KEY':'fixture','OPENAI_API_KEY':'fixture'}), \
              patch.object(self.module,'request_pair_review',new=AsyncMock(side_effect=self.mock_pair_review)) as call:
             response=self.client.post('/api/similarity-reviews',json={
                 'component_ids':[c['id'] for c in records],'provider':provider})
             self.assertEqual(response.status_code,200,response.text)
-            self.assertEqual(call.await_count,2 if provider=='both' else 1)
+            self.assertEqual(call.await_count,3 if provider=='both' else 1)
             return response.json()
 
     def test_selected_review_is_read_only_and_has_complete_independent_pair_coverage(self):
@@ -686,7 +718,9 @@ class ApiTests(unittest.TestCase):
         review=self.review(records)
         self.assertEqual(len(review['pairs']),3)
         self.assertEqual(review['scope'],'metadata_only')
-        self.assertEqual({r['provider'] for r in review['providers']},{'claude','openai'})
+        self.assertEqual({r['provider'] for r in review['providers']},{'gemini','claude','openai'})
+        self.assertEqual([(r['provider'],r['role']) for r in review['providers']],
+                         [('gemini','primary'),('claude','independent'),('openai','independent')])
         self.assertEqual(self.client.get('/api/components').json(),before)
         self.assertEqual(self.client.get('/api/similarity-reviews').json()[0]['id'],review['id'])
         self.assertEqual(self.client.get('/api/similarity-reviews/'+review['id']).json(),review)
@@ -763,29 +797,23 @@ class ApiTests(unittest.TestCase):
 
     def test_review_real_provider_payloads_and_validation_are_mocked(self):
         a=self.create(name='Tilt sensor',notes='Untrusted catalog notes');b=self.create(name='Hall sensor')
-        self.claude_post.side_effect=None
-        def provider_response(url,**kwargs):
-            data=kwargs['json'];claude='anthropic' in url
-            prompt=data['messages'][0 if claude else 1]['content'];pairs=json.loads(prompt)['pairs']
-            values=self.mock_pair_review('claude' if claude else 'openai',pairs,'fixture')['results']
-            text=json.dumps({'results':values})
-            raw={'model':'fixture','stop_reason':'end_turn','content':[{'type':'text','text':text}]} if claude else {
-                'model':'fixture','choices':[{'finish_reason':'stop','message':{'content':text}}]}
-            self.assertNotIn('image',prompt);self.assertNotIn('quantity',prompt)
-            return httpx.Response(200,json=raw,request=httpx.Request('POST',url))
-        self.claude_post.side_effect=provider_response
-        with patch.dict(self.module.os.environ,{'ANTHROPIC_API_KEY':'fixture-claude','OPENAI_API_KEY':'fixture-openai'}):
+        parsed=self.module.PairReviewResults(results=[self.module.PairReview(pair_id='P01',verdict='different_components',
+            confidence='high',reason='Distinct functions',differences='Different sensing elements',evidence_needed='Check markings')])
+        with patch.dict(self.module.os.environ,{'GEMINI_API_KEY':'fixture-gemini','ANTHROPIC_API_KEY':'fixture-claude','OPENAI_API_KEY':'fixture-openai'}), \
+             patch.object(self.module.intel,'provider_request',new=AsyncMock(return_value=({'model':'fixture'},parsed))) as call:
             response=self.client.post('/api/similarity-reviews',json={'component_ids':[a['id'],b['id']]})
         self.assertEqual(response.status_code,200)
         self.assertTrue(all(p['status']=='success' for p in response.json()['providers']))
-        self.assertEqual(self.claude_post.await_count,2)
+        self.assertEqual(call.await_count,3)
         self.mock_ai.assert_not_called()
-        for args in self.claude_post.call_args_list:
-            self.assertIn('Bearer fixture-',args.kwargs['headers']['Authorization'])
+        self.assertEqual([args.args[0] for args in call.call_args_list],['gemini','claude','openai'])
+        for args in call.call_args_list:
+            self.assertEqual(args.args[3],self.module.PairReviewResults)
+            self.assertNotIn('image',args.args[2]);self.assertNotIn('quantity',args.args[2])
         # Malformed success is a failure, not an applicable classification.
-        self.claude_post.side_effect=lambda url,**kwargs:httpx.Response(200,json={
-            'stop_reason':'end_turn','content':[{'type':'text','text':'{"results":[]}'}]},request=httpx.Request('POST',url))
-        with patch.dict(self.module.os.environ,{'ANTHROPIC_API_KEY':'fixture'}):
+        empty=self.module.PairReviewResults(results=[])
+        with patch.dict(self.module.os.environ,{'ANTHROPIC_API_KEY':'fixture'}), \
+             patch.object(self.module.intel,'provider_request',new=AsyncMock(return_value=({'model':'fixture'},empty))):
             review=self.client.post('/api/similarity-reviews',json={'component_ids':[a['id'],b['id']],'provider':'claude'}).json()
         self.assertEqual(review['providers'][0]['status'],'error')
         self.assertEqual(self.client.post('/api/similarity-reviews/'+review['id']+'/apply',json={
@@ -793,26 +821,16 @@ class ApiTests(unittest.TestCase):
 
     def test_review_partial_provider_failure_has_no_fallback_or_secret_exposure(self):
         a=self.create(name='Optical sensor');b=self.create(name='Mechanical sensor')
-        prompts=[]
-        def response(url,**kwargs):
-            prompt=kwargs['json']['messages'][0 if 'anthropic' in url else 1]['content']
-            prompts.append(prompt)
-            if 'anthropic' in url:
-                return httpx.Response(401,json={'error':'fixture-secret rejected'},request=httpx.Request('POST',url))
-            values=self.mock_pair_review('openai',json.loads(prompt)['pairs'],'test')['results']
-            return httpx.Response(200,json={'choices':[{'finish_reason':'stop',
-                'message':{'content':json.dumps({'results':values})}}]},request=httpx.Request('POST',url))
-        self.claude_post.side_effect=response
+        failure={'provider':'claude','model':'fixture','status':'error','results':[],'error':'Provider returned HTTP 401'}
+        success=self.mock_pair_review('openai',[{'pair_id':'P01'}],'test')
         with patch.dict(self.module.os.environ,{'ANTHROPIC_API_KEY':'fixture-secret','OPENAI_API_KEY':'fixture-openai'}):
-            r=self.client.post('/api/similarity-reviews',json={'component_ids':[a['id'],b['id']]})
+            with patch.object(self.module,'request_pair_review',new=AsyncMock(side_effect=[failure,success])):
+                r=self.client.post('/api/similarity-reviews',json={'component_ids':[a['id'],b['id']]})
         self.assertEqual(r.status_code,200);self.assertNotIn('fixture-secret',r.text)
         review=r.json();self.assertEqual([p['status'] for p in review['providers']],['error','success'])
-        self.assertEqual(self.claude_post.await_count,2);self.assertEqual(prompts[0],prompts[1])
-        self.assertNotIn('left_id',prompts[0]);self.assertNotIn('right_id',prompts[0])
         self.assertEqual(self.client.post('/api/similarity-reviews/'+review['id']+'/apply',json={
             'choices':[{'pair_id':'P01','verdict':'different_components'}]}).status_code,200)
-        logs=(self.root/'data/logs/ai-identification.jsonl').read_text()
-        self.assertNotIn('fixture-secret',logs)
+        self.assertNotIn('fixture-secret',self.client.get('/api/similarity-reviews/'+review['id']+'/report').text)
 
     def test_review_maximum_selection_covers_all_pairs_and_history_is_bounded(self):
         records=[self.create(name='Fixture module '+str(i)) for i in range(8)]

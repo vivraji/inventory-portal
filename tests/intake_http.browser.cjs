@@ -17,7 +17,7 @@ async function fixture(){
  const socket=net.createServer();await new Promise(resolve=>socket.listen(0,'127.0.0.1',resolve));
  const port=socket.address().port;await new Promise(resolve=>socket.close(resolve));
  const child=spawn(path.join(source,'.venv/bin/python'),['-B',path.join(__dirname,'intake_http_fixture.py'),root,String(port)],
-  {cwd:root,env:{...process.env,ANTHROPIC_API_KEY:'test-only',OPENAI_API_KEY:'test-only'},stdio:['ignore','ignore','pipe']});
+  {cwd:root,env:{...process.env,GEMINI_API_KEY:'',ANTHROPIC_API_KEY:'test-only',OPENAI_API_KEY:'test-only'},stdio:['ignore','ignore','pipe']});
  let stderr='';child.stderr.on('data',chunk=>stderr+=chunk);
  const url='http://127.0.0.1:'+port;
  for(let n=0;n<100;n++){
@@ -82,5 +82,18 @@ for(const [name,engine] of Object.entries({chromium,webkit}))test(name+': actual
   await page.getByRole('button',{name:'＋ Add component'}).click();await page.getByRole('button',{name:'Recover last comparison · no AI charge'}).click();
   await page.waitForFunction(()=>document.getElementById('intakeStatus').textContent.includes('already merged'));
   assert.equal(await page.getByRole('button',{name:/Preview merge/}).count(),0);assert.deepEqual(errors,[]);
+  await page.evaluate(()=>closeForm());
+  await analyze('ESP32-C3 Super Mini','Separate arrival.','1','B-3');
+  await page.getByRole('button',{name:'Save as a separate entry'}).click();
+  await page.waitForFunction(()=>document.getElementById('types').textContent==='3');
+  const applied=await (await fetch(f.url+'/api/intake/reviews/latest')).json();
+  assert.equal(applied.status,'saved');assert.ok(applied.saved_component_id);
+  const denied=await fetch(f.url+'/api/intake/reviews/'+applied.review_id+'/merge-preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({target_id:mini.id,incoming:applied.draft})});
+  assert.equal(denied.status,409);
+  const calls=await (await fetch(f.url+'/__fixture/calls')).json();
+  await page.getByRole('button',{name:'＋ Add component'}).click();await page.getByRole('button',{name:'Recover last comparison · no AI charge'}).click();
+  await page.waitForFunction(()=>document.getElementById('intakeStatus').textContent.includes('already saved'));
+  assert.deepEqual(await (await fetch(f.url+'/__fixture/calls')).json(),calls);
+  assert.equal((await (await fetch(f.url+'/api/stats')).json()).units,8);assert.deepEqual(errors,[]);
  }finally{await browser.close();await f.close()}
 });

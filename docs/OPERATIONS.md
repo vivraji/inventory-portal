@@ -27,8 +27,11 @@ serve assets. The mini has no development checkout after migration.
 Tailscale address `100.111.66.16`. It does not change the system SSH configuration,
 network grants, routes or portal exposure. The saved SSH alias's LAN address
 `10.0.0.54` was stale during migration; Tailscale reported the mini at `10.0.0.52`.
-HTTP port 8000 remains a trusted-home-network service. No new remote HTTP access
-was configured.
+HTTP port 8000 retains trusted-home-network access. On 2026-12-30 the owner
+approved private VPN HTTPS at https://mahdi-home-vpn.tail94fad6.ts.net:8445/
+for Arrakis and the owner iPhone only, using Tailscale Serve to loopback port
+8000. Connect Tailscale before using that URL outside home. Funnel is off.
+The application was not redeployed or restarted for this access change.
 
 ## Build and deployment from this Mac
 

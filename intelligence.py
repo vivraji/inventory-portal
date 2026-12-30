@@ -456,6 +456,12 @@ def portable_schema(model):
             return value
         result = {k: clean(v) for k, v in value.items() if k not in
                   {'default', 'title', 'maxLength', 'minLength', 'maximum', 'minimum', 'maxItems', 'minItems', 'pattern'}}
+        pattern = value.get('pattern', '')
+        alternatives = re.fullmatch(r'^\^\(([A-Za-z0-9_-]+(?:\|[A-Za-z0-9_-]+)+)\)\$$', pattern)
+        if alternatives:
+            # Keep finite Pydantic string constraints enforceable by providers that
+            # do not accept regex patterns in structured-output schemas.
+            result['enum'] = alternatives.group(1).split('|')
         if result.get('type') == 'object':
             result['additionalProperties'] = False
             result['required'] = list(result.get('properties', {}))
@@ -464,16 +470,34 @@ def portable_schema(model):
 
 
 def configured_providers():
-    return [p for p, env in [('claude', 'ANTHROPIC_API_KEY'), ('openai', 'OPENAI_API_KEY')] if os.environ.get(env, '').strip()]
+    # Gemini leads; the existing consensus rules still require complete agreement.
+    return [p for p, env in [('gemini', 'GEMINI_API_KEY'), ('claude', 'ANTHROPIC_API_KEY'),
+                             ('openai', 'OPENAI_API_KEY')] if os.environ.get(env, '').strip()]
 
 
 async def provider_request(provider, system, prompt, model=None, images=(), search=False):
+    gemini = provider == 'gemini'
     claude = provider == 'claude'
-    token = os.environ.get('ANTHROPIC_API_KEY' if claude else 'OPENAI_API_KEY', '').strip()
+    key_name = 'GEMINI_API_KEY' if gemini else 'ANTHROPIC_API_KEY' if claude else 'OPENAI_API_KEY'
+    token = os.environ.get(key_name, '').strip()
     if not token:
         raise ValueError('Provider is not configured')
-    headers = {'Authorization': 'Bearer ' + token}
-    if claude:
+    if gemini:
+        input_parts = [{'type':'text','text':TRUST + system + '\n\n' + prompt}]
+        for image in images:
+            if image.get('label'):
+                input_parts.append({'type':'text','text':image['label']})
+            input_parts.append({'type':'image','data':image['data'],'mime_type':image['media_type']})
+        body = {'model':os.environ.get('GEMINI_MODEL','gemini-4-carbon'),'input':input_parts}
+        if model:
+            body['response_format'] = {'type':'text','mime_type':'application/json',
+                                       'schema':portable_schema(model)}
+        if search:
+            body['tools'] = [{'type':'google_search'}]
+        headers = {'x-goog-api-key':token,'Api-Revision':'2026-05-20'}
+        endpoint = 'https://generativelanguage.googleapis.com/v1beta/interactions'
+    elif claude:
+        headers = {'Authorization': 'Bearer ' + token}
         headers['anthropic-version'] = '2026-10-21'
         workspace = os.environ.get('ANTHROPIC_WORKSPACE_ID', '').strip()
         if workspace:
@@ -490,26 +514,33 @@ async def provider_request(provider, system, prompt, model=None, images=(), sear
         if search:
             body['tools'] = [{'type': 'web_search_20250305', 'name': 'web_search', 'max_uses': 6}]
         endpoint = 'https://api.anthropic.com/v1/messages'
-    elif search:
-        body = {'model': os.environ.get('OPENAI_RESEARCH_MODEL', os.environ.get('OPENAI_MODEL', 'gpt-4.1-mini')),
-                'instructions': TRUST + system, 'input': prompt,
-                'tools': [{'type': 'web_search'}], 'tool_choice': 'required',
-                'include': ['web_search_call.action.sources'], 'max_output_tokens': 10000, 'store': False}
-        endpoint = 'https://api.openai.com/v1/responses'
     else:
-        content = [{'type': 'text', 'text': prompt}]
-        for image in images:
-            content.extend([{'type': 'text', 'text': image.get('label', image['path'])},
-                            {'type': 'image_url', 'image_url': {'url': 'data:' + image['media_type'] + ';base64,' + image['data']}}])
-        body = {'model': os.environ.get('OPENAI_MODEL', 'gpt-4.1-mini'), 'max_tokens': 12000,
-                'messages': [{'role': 'system', 'content': TRUST + system}, {'role': 'user', 'content': content}],
-                'response_format': {'type': 'json_schema', 'json_schema': {'name': model.__name__, 'strict': True, 'schema': portable_schema(model)}}}
-        endpoint = 'https://api.openai.com/v1/chat/completions'
+        headers = {'Authorization': 'Bearer ' + token}
+        if search:
+            body = {'model': os.environ.get('OPENAI_RESEARCH_MODEL', os.environ.get('OPENAI_MODEL', 'gpt-4.1-mini')),
+                    'instructions': TRUST + system, 'input': prompt,
+                    'tools': [{'type': 'web_search'}], 'tool_choice': 'required',
+                    'include': ['web_search_call.action.sources'], 'max_output_tokens': 10000, 'store': False}
+            endpoint = 'https://api.openai.com/v1/responses'
+        else:
+            content = [{'type': 'text', 'text': prompt}]
+            for image in images:
+                content.extend([{'type': 'text', 'text': image.get('label', image['path'])},
+                                {'type': 'image_url', 'image_url': {'url': 'data:' + image['media_type'] + ';base64,' + image['data']}}])
+            body = {'model': os.environ.get('OPENAI_MODEL', 'gpt-4.1-mini'), 'max_tokens': 12000,
+                    'messages': [{'role': 'system', 'content': TRUST + system}, {'role': 'user', 'content': content}],
+                    'response_format': {'type': 'json_schema', 'json_schema': {'name': model.__name__, 'strict': True, 'schema': portable_schema(model)}}}
+            endpoint = 'https://api.openai.com/v1/chat/completions'
     async with httpx.AsyncClient(timeout=90) as client:
         response = await client.post(endpoint, headers=headers, json=body)
         response.raise_for_status()
         raw = response.json()
-    if claude:
+    if gemini:
+        if raw.get('status') != 'completed':
+            raise ValueError('Gemini interaction did not complete')
+        text = '\n'.join(part.get('text','') for step in raw.get('steps',[]) if step.get('type')=='model_output'
+                         for part in step.get('content',[]) if part.get('type')=='text')
+    elif claude:
         if raw.get('stop_reason') not in ('end_turn',):
             raise ValueError('Provider response was incomplete')
         text = ''.join(p.get('text', '') for p in raw.get('content', []) if p.get('type') == 'text')
@@ -561,11 +592,13 @@ async def compare_json(system, prompt, images, independent=True, audit=None):
         opinions = []
         for provider, reply in zip(providers, replies):
             if isinstance(reply,Exception):
-                opinions.append({'provider':provider,'status':'error',**provider_failure(reply)})
+                opinions.append({'provider':provider,'role':'primary' if provider==providers[0] else 'independent',
+                                 'status':'error',**provider_failure(reply)})
                 continue
             peers = [f for f in reply[1].matches if f.inventory_number==finding.inventory_number]
             peer = peers[0] if len(peers)==1 else None
-            opinions.append({'provider':provider,'status':'ok' if peer else 'error',
+            opinions.append({'provider':provider,'role':'primary' if provider==providers[0] else 'independent',
+                             'status':'ok' if peer else 'error',
                              **(peer.model_dump() if peer else {'error':'Missing candidate'})})
         by_number[finding.inventory_number] = opinions
         verdicts = {p.get('classification') for p in opinions if p['status']=='ok'}
@@ -614,7 +647,12 @@ def safe_source(url):
 
 def cited_sources(raw, provider):
     found = []
-    if provider == 'claude':
+    if provider == 'gemini':
+        for step in raw.get('steps', []):
+            if step.get('type') == 'model_output':
+                for part in step.get('content', []):
+                    found.extend(a for a in part.get('annotations', []) if a.get('type') == 'url_citation')
+    elif provider == 'claude':
         for block in raw.get('content', []):
             if block.get('type') == 'web_search_tool_result' and isinstance(block.get('content'), list):
                 found.extend(p for p in block['content'] if p.get('type') == 'web_search_result')
@@ -650,23 +688,47 @@ async def research_uses(record, audit=None):
               json.dumps(identity_context(record), ensure_ascii=False))
     evidence = sources = provider = None
     errors = []
-    for candidate in configured_providers():
+    research_providers = [name for name, env in (('gemini','GEMINI_API_KEY'),('claude','ANTHROPIC_API_KEY'))
+                          if os.environ.get(env,'').strip()]
+    for candidate in research_providers:
         try:
             raw, text = await provider_request(candidate, 'Search the public web and GitHub, and return a cited factual research brief.', prompt, search=True)
             refs = cited_sources(raw, candidate)
             if not refs:
                 raise ValueError('Search returned no verifiable source citations')
             evidence, sources, provider = text, refs, candidate
+            if audit:
+                audit(candidate, 'completed', task='use_case_search')
             break
         except Exception as error:
             errors.append(candidate + ': ' + type(error).__name__)
+            if audit:
+                audit(candidate, 'failed', task='use_case_search', error_type=type(error).__name__)
     if not sources:
         raise ValueError('Sourced research unavailable (' + '; '.join(errors or ['no configured provider']) + '). No references were invented.')
-    organized, summarizer = await ai_json(
-        'Organize only the supplied retrieved evidence into use cases. Use source IDs from the supplied source list. '
+    system = ('Organize only the supplied retrieved evidence into use cases. Use source IDs from the supplied source list. '
         'Every use case needs at least one supporting retrieved source. Do not invent links or capabilities. '
-        'Mark adaptations and uncertainty explicitly. Retain practical detail, accessories and limitations.',
-        json.dumps({'component': identity_context(record), 'research': evidence, 'sources': sources}, ensure_ascii=False), UseCases, audit=audit)
+        'Mark adaptations and uncertainty explicitly. Retain practical detail, accessories and limitations.')
+    synthesis_prompt = json.dumps({'component': identity_context(record), 'research': evidence, 'sources': sources}, ensure_ascii=False)
+    try:
+        _,organized=await provider_request(provider,system,synthesis_prompt,UseCases)
+        summarizer=provider
+        if audit:
+            audit(provider,'completed',task='UseCases')
+    except Exception as error:
+        if audit:
+            audit(provider,'failed',task='UseCases',error_type=type(error).__name__)
+        if provider!='gemini' or not os.environ.get('ANTHROPIC_API_KEY','').strip():
+            raise ValueError('Use-case synthesis unavailable ('+type(error).__name__+'). No references were invented.') from error
+        summarizer='claude'
+        try:
+            _,organized=await provider_request('claude',system,synthesis_prompt,UseCases)
+            if audit:
+                audit('claude','completed',task='UseCases')
+        except Exception as fallback_error:
+            if audit:
+                audit('claude','failed',task='UseCases',error_type=type(fallback_error).__name__)
+            raise ValueError('Use-case synthesis unavailable (Gemini and Claude failed). No references were invented.') from fallback_error
     valid_ids = {s['id'] for s in sources}
     cases = []
     source_urls = {s['url'] for s in sources}

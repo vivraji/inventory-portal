@@ -7,21 +7,25 @@ timestamps are UTC. Keep backup contents, inventory values and secrets out of Gi
 
 ## Current and prepared versions
 
-- **Latest verified runtime, 2026-12-29:** fresh local image
-  `inventory-portal:build6-card-details-20261229-candidate1`, application commit
-  `cc8311a`, deployed from Arrakis with explicit owner approval and full live
-  details/Edit checks. See the Build 6 evidence below.
+- **Latest verified runtime, 2026-12-30:** Build 11 image
+  `inventory-portal:build11-saved-identify-20261230-candidate1`, deployed at
+  `2026-12-30T11:43:39.746902+00:00`. Image ID:
+  `sha256:631b71713a75549c76a947cfa062c2ec24a58f2745c37115a15834e6ebda9a5b`.
+  Fresh backup: `20261230T114333Z-pre-deploy-2b1e8d`. Logical data and full
+  database fingerprint were unchanged; schema additions were empty; 233 retained
+  photos and private configuration were verified. Source manifest:
+  `4ac7bb13c8cfbc188dfcbc356dc89adc40daa94fc434890110ff9105e634aebd`.
 - **2026-12-29 source/runtime migration:** Arrakis is the authoritative repository
   and deployment origin. The migration initially reused the exact previously
   running Build 4 image with image-only Compose. Daily checked backups and an independent
   hourly Mac copy are installed. See the migration evidence below and
   [operations](OPERATIONS.md).
-- Latest application release: **Build 6**, deployed with explicit owner approval
-  on 2026-12-29. Previous Build 5 and Build 4 images are retained for recovery.
+- Latest deployed application release: **Build 11**. Previous images are retained
+  for recovery.
 - Before Build 1 there was no displayed application build number. Do not assign
   historical numbers retroactively or confuse a documentation commit with image code.
 
-## Prepared Build 7 conservative matching — 2026-12-29 (not deployed)
+## Verified Build 7 conservative matching — 2026-12-29
 
 The owner reported a LiDAR assembly incorrectly labeled as a high-confidence
 relative of a TFT LCD. Read-only inspection of the saved review confirmed that
@@ -43,7 +47,7 @@ rewritten during this investigation; the captured evidence stays private.
   rejected results have separate UI sections; rejected comparisons are collapsed.
   Latest completed drafts can be recovered without another AI charge. Already
   merged arrivals cannot add stock a second time.
-- All **152 checks passed**: 104 Python, 24 JavaScript, 22 fixture-browser checks
+- All **152 checks passed before deployment**: 104 Python, 24 JavaScript, 22 fixture-browser checks
   and 2 full HTTP browser workflows in Chromium/WebKit. The HTTP tests use the
   real API, database, uploads, recovery and merge transactions in temporary
   storage; only provider responses are mocked. Existing details/Edit tests pass.
@@ -58,18 +62,70 @@ rewritten during this investigation; the captured evidence stays private.
   Earlier candidates were not deployed. The final candidate includes the owner's
   high-confidence-only requirement, collapsed unresolved findings, safe snapshot
   labels and category evidence in relationship-cache keys.
-- The owner approved deployment with a fresh backup and live verification.
-  The fresh `20261229T191138Z-pre-build7-validation-793006` snapshot was copied and
-  verified on Arrakis. Its isolated Build 7 recovery passed with the complete
-  database unchanged: 107 components, 1144 units, five intake reviews, all private
-  artifacts and referenced photos intact. Dashboard relationships completed in
-  3.052 seconds; the saved incident was excluded and draft recovery passed without
-  provider calls. Production remains Build 6 until the approved replacement;
-  deployment must use a fresh live backup, preserve all current inventory and
-  history, and verify the corrected saved review read-only on the mini. Real-world
-  recognition accuracy is not established by mocked regression checks. The old
-  OpenAI error's exact invalid fields were not retained; new failures record
-  field paths/types without model inputs or credentials.
+- The owner approved deployment with a fresh backup and live verification. The
+  isolated pre-deployment snapshot `20261229T191138Z-pre-build7-validation-793006`
+  had 107 components and 1144 units. The stopped-container deployment backup is
+  `20261229T192717Z-pre-deploy-3a6e52`. At the image swap the database and schema
+  were identical, 217 existing uploads were hash-verified, and provider settings
+  were unchanged. Build 7 was deployed at `2026-12-29T19:27:24.197431+00:00`.
+- Live checks at `http://10.0.0.54:8000` passed in Chromium/WebKit at desktop and
+  phone widths: all 107 saved card details and populated Edit forms, the incident
+  excluded from positive matches, only high-confidence results in the main list,
+  and latest-draft recovery via GET without provider calls or writes.
+- The owner then added one component and one review. Comparison against the
+  original rows showed all original components, ledger entries, reviews and 217
+  prior photo files unchanged. Fresh online snapshot
+  `20261229T193738Z-post-build7-c3a58f` captured 108 components and 1152 units,
+  was copied and verified locally, and is the Build 8 recovery fixture. No live
+  data was restored or overwritten.
+- **Verified Build 8:** adds transactional provenance checks so a
+  separately saved arrival cannot be recovered and merged as new stock. The
+  candidate image `inventory-portal:build8-arrival-recovery-20261229-candidate1`
+  has ID `sha256:f167630c031f2b8f01702d60e18c0ac8746aed18d8f1d7af1e198a51778c125a` and
+  source manifest `98769ead5fe7914f1dd1dac64c7999640376c66f5212b5972c0086ca6484eef9`.
+  Before deployment, its backend run passed 106 Python tests and all 24 browser
+  tests. The saved incident replay against the actual image returned zero matches,
+  one excluded result and no merge. Offline restore from the post-Build-7 snapshot
+  verified 108 components, 1152 units, 207 photo references, unchanged original
+  fields, schema and files, current draft recovery and all static assets. No AI
+  calls were made for these checks.
+- The owner approved deployment with a fresh backup. At swap, the full database
+  fingerprint and schema were unchanged; 227 retained photos and private
+  configuration were verified. Fresh backup:
+  `20261230T092201Z-pre-deploy-98082a`. Build 8 was deployed at
+  `2026-12-30T09:22:40.080556+00:00`, image ID
+  `sha256:f167630c031f2b8f01702d60e18c0ac8746aed18d8f1d7af1e198a51778c125a`.
+- Post-deploy Chromium/WebKit checks at desktop/phone sizes verified full details
+  and Edit forms for all 111 components then present (1166 units), recovered the
+  saved LiDAR review without writes, kept it excluded and displayed only
+  high-confidence positives. The browser check made no POST/PUT/DELETE requests.
+- **Build 9 deployment, 2026-12-30T10:21:55Z:** Gemini leads photo identification,
+  intake and selected-item reviews, polished descriptions, and grounded use-case
+  research. Claude/OpenAI remain independent reviewers; failure or disagreement
+  blocks merges. The release restores finite classification/confidence choices
+  in provider schemas. It passed 112 Python, 24 JavaScript and 24 Chromium/WebKit
+  tests. Fresh backup: `20261230T102116Z-pre-deploy-561bce`. Image ID:
+  `sha256:31e5f7abf24a11e1085cde3c198c4ed498a0f5a1ba5e82249fed25a333eda390`.
+  Source manifest: `479c4ddbf6359c8b96dcd03aa7554afeaf14f9ad0a315121c6b2812294d21811`.
+  Deployment preserved the full database fingerprint and schema, verified 233
+  retained photos and preserved private config.
+- The first live retry reused the latest saved failed intake under a new review
+  ID. Gemini returned HTTP 429 for identification and comparison; Claude/OpenAI
+  completed comparison, but the combined result stayed uncertain and
+  merge-disabled. After credits were added, a second retry used another new
+  review ID. Gemini, Claude and OpenAI all completed. They all classified the
+  candidate as exact, but Claude confidence was medium while Gemini/OpenAI were
+  high, so the final result remained uncertain and merge-disabled. The
+  screenshot’s TFT entry `INV-000108` was not selected as a candidate. Inventory
+  remained at 111 records / 1166 units. No stock merge or component edit
+  occurred. Check Google AI Studio Usage and Rate Limits before further Gemini
+  calls; the earlier 429 did not expose which quota/billing condition applied.
+  No credentials or inventory descriptions belong here.
+- Mocked regression checks cannot establish recognition accuracy for every real
+  component. The policy applies across categories and requires a high-confidence
+  positive identity/family anchor; uncertain or unreviewed evidence stays outside
+  the main match list. The old OpenAI error's invalid fields were not retained;
+  new failures record field paths/types without model inputs or credentials.
 
 ## Verified Build 6 card-details fix — 2026-12-29
 

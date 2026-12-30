@@ -4,15 +4,17 @@ Electronics and microcontroller inventory hosted on a Mac mini and used from Mac
 and iPhone. FastAPI, SQLite, vanilla JavaScript/CSS and Docker Compose keep records,
 photographs and review history in local persistent storage.
 
-**Access:** [Mini loopback](http://localhost:8000) · [Home network](http://mahdi.local:8000).
+**Access:** [Mini loopback](http://localhost:8000) · [Home network](http://mahdi.local:8000) · [Private VPN HTTPS](https://mahdi-home-vpn.tail94fad6.ts.net:8445/).
 The Mac's current local hostname is `Mahdi`. An IP address also works:
 `http://YOUR_MAC_LAN_IP:8000`. Devices must be on the trusted home network, and
-Bonjour/mDNS must resolve `.local`. Use HTTP with the current deployment.
+Bonjour/mDNS must resolve `.local` for LAN access. Outside home, connect Tailscale
+on the approved Mac or iPhone and use the private VPN HTTPS link.
 
 **No authentication:** anyone who can reach the service can view and modify
 inventory and make configured AI requests. Do not publish port 8000 to the internet.
-The Mac must remain running and connected. Private HTTPS or remote access is a
-separate infrastructure task requiring approval; neither is configured here.
+The Mac mini must remain running and connected. Owner-approved private Tailscale
+HTTPS access was enabled on 2026-12-30 for Arrakis and the owner iPhone only;
+public Funnel remains off. Existing LAN access is preserved.
 
 ## Documentation and release status
 
@@ -21,24 +23,12 @@ separate infrastructure task requiring approval; neither is configured here.
 - [Deployment history](docs/DEPLOYMENTS.md): verified deployments and recovery references.
 - [Contributor instructions](AGENTS.md): preservation, tests and approval rules.
 
-The Mac mini runs **Build 6**, built from the authoritative local source at
-`cc8311a` and deployed with owner approval on 2026-12-29 as
-`inventory-portal:build6-card-details-20261229-candidate1`. It retains precise visual intake,
-reviewed exact-match stock merges, retained manufacturer references, sourced use
-cases, a reordered form and a top release-notes build link. Recovery of a fresh
-106-component backup and live Chromium/WebKit desktop/phone checks passed;
-every original database value, retained photo and provider setting was preserved.
-See [deployment evidence](docs/DEPLOYMENTS.md).
+The Mac mini runs **Build 11**, deployed on 2026-12-30 as
+`inventory-portal:build11-saved-identify-20261230-candidate1`. Saved-item
+identification enrichment requires high-confidence Gemini plus a corroborating
+independent high/medium review. See [deployment evidence](docs/DEPLOYMENTS.md).
 
-Build 6 corrects the Build 5 script cache-version mistake that could prevent
-returning browsers from opening card details and Edit component. Cached-upgrade
-regressions now cover both browsers. Live checks opened all 106 saved components
-and verified every detail and populated edit field at desktop and phone widths.
-The complete database, all photos and private configuration remained unchanged.
-Reload an existing portal tab once to load the corrected script URL.
-
-**Build 7 is prepared locally, awaiting deployment approval.** It fixes a critical
-matching error that could overwrite a negative/incomplete AI finding with a
+Build 7 fixed a critical matching error that could overwrite a negative/incomplete AI finding with a
 confident related label. Different functions are excluded; differences alone do
 not prove a shared family. Failed/disagreeing reviews remain unconfirmed and
 combined confidence cannot exceed the weaker reviewer. Only high-confidence exact
@@ -47,10 +37,21 @@ collapsed separately, with failures shown explicitly when inspected.
 Saved reviews are re-evaluated without new AI calls or rewriting their original
 evidence. **Recover last comparison · no AI charge** restores the latest completed
 draft; a merged arrival cannot add quantity twice. Conflicting metadata is flagged
-for review and is never silently changed. Production remains Build 6.
+for review and is never silently changed. Live Chromium/WebKit checks opened all
+107 pre-deployment saved components and verified every detail and populated edit
+field at desktop and phone widths. Build 8 then blocked reuse of an arrival
+already saved separately. Post-deployment checks verified every component card
+and edit form then present (111 components, 1166 units) at desktop and phone
+widths. See [deployment evidence](docs/DEPLOYMENTS.md).
+
+Build 11 allows a high-confidence Gemini Identify plus a corroborating independent
+high/medium reviewer to enrich a saved item.
+It adds exact manufacturer markings and fills missing identity fields without
+changing stock or replacing existing identity fields/notes. Other Identify results
+remain suggestions. Comparisons and stock merges still require review.
 
 Build numbers identify application releases, not individual Docker rebuilds or
-documentation commits. Once deployed, the footer shows the server's packaged build
+documentation commits. The footer shows the server's packaged build
 on Mac and iPhone; select it to read the release history. `/api/build` and
 `/api/releases` return the same packaged metadata without depending on Git being
 installed in the container. Inventory reads do not depend on build lookup success.
@@ -146,7 +147,7 @@ AI identification**; they are not saved unless chosen as front/back. HEIC can be
 stored but must be converted before identification. Dedicated camera capture,
 HEIC conversion and physical iPhone camera verification remain planned.
 
-Legacy identification tries Claude first, with OpenAI backup for a missing Claude key,
+Legacy identification tries Gemini first when configured, then Claude with OpenAI backup,
 request failure, timeout or unusable output. Low confidence alone does not trigger
 a second call. The UI discloses routing and labels the provider and fallback reason.
 Ordinary photo storage stays local; only the explicit Identify action sends photos.
@@ -156,7 +157,7 @@ suggestions preserve existing form fields. Quantity, storage, project, vendor,
 price and datasheet remain user-controlled. Identification alone does not save a
 record. Verify physical markings and electrical specifications before use.
 
-Both providers use a structured metadata contract, validated on the server:
+All providers use a structured metadata contract, validated on the server:
 
 | Field | Maximum characters |
 | --- | ---: |
@@ -181,8 +182,9 @@ fields are collapsible. Every existing field remains available.
 and sends metadata and prepared image copies to configured providers. The catalog
 identity scan considers all records, then compares up to 16 shortlisted candidates
 in visual batches. Candidate cards show inventory numbers, bins and quantities.
-When both keys are configured, independent Claude/OpenAI comparison is enabled by
-default; disagreements or missing evidence cannot produce a mergeable exact match.
+When multiple keys are configured, independent Gemini/Claude/OpenAI comparison is
+enabled by default. Gemini leads wording and the base result; any configured
+reviewer failure or disagreement keeps the result unresolved and blocks a merge.
 ESP32-C5/C6 are different; C3 DevKit/Mini are related with separate stock. Specific
 board/SKU evidence and photographs on both sides are required for exact merges.
 
@@ -211,22 +213,28 @@ notes. Existing metadata-only selected-component reviews remain a separate workf
 
 ## AI configuration
 
-Copy the names in [.env.example](.env.example) into a private local `.env`, keeping
-any existing values. Add a workspace-scoped `ANTHROPIC_API_KEY` and an
-`OPENAI_API_KEY` if desired; put keys directly after `=`, without parentheses.
-Never paste keys into chat or commit them. API use requires provider billing.
+Copy the names in [.env.example](.env.example) into the private runtime `.env`,
+keeping existing values. The Gemini key belongs in the mini's private runtime
+configuration only. Never paste keys into chat or commit them. API use requires
+provider billing.
 
 | Setting | Current default / purpose |
 | --- | --- |
+| `GEMINI_API_KEY` | Gemini primary reviewer and grounded research; optional until configured |
+| `GEMINI_MODEL` | `gemini-4-carbon`, the lead structured multimodal model |
 | `ANTHROPIC_API_KEY` | Claude identification and optional independent reviews |
 | `ANTHROPIC_MODEL` | `claude-sonnet-5-5` |
 | `ANTHROPIC_WORKSPACE_ID` | Optional workspace routing for a key that needs it |
 | `OPENAI_API_KEY` | Identification backup and optional independent reviews |
 | `OPENAI_MODEL` | `gpt-4.1-mini` |
 
-Compose already passes these settings. Changes take effect only on an approved
-container recreation. Model availability depends on the configured account; provider
-errors are shown safely. Automated tests mock both providers and use no real keys.
+Gemini receives the same selected component metadata and photos as the other
+configured reviewers. Use-case research uses Gemini for both Search grounding and
+structured synthesis, with Claude as its only fallback and no OpenAI fallback.
+The result includes cited URLs. Compose passes these settings; changes take effect
+after an approved container recreation.
+Model availability depends on each account. Automated tests mock all providers
+and use no real keys.
 
 ## Similarity links and AI reclassification
 
@@ -248,9 +256,9 @@ To review classifications:
 
 1. Open **AI similarity review** in the sidebar, or **AI review** at the top on phone
    or desktop. Search and select 2–8 components.
-2. Choose Claude, OpenAI or both, then press **Run AI review**. This makes paid calls
+2. Choose all configured reviewers, Gemini, Claude or OpenAI, then press **Run AI review**. This makes paid calls
    for every selected pair, including pairs the automatic matcher did not link.
-   Both providers receive the same inventory numbers, names, categories,
+   All selected providers receive the same inventory numbers, names, categories,
    manufacturers, models and notes independently. Photos, UUIDs, stock, storage,
    projects and purchase details are not sent. This is metadata-only review.
 3. Compare verdicts, confidence, reasons, differences and missing evidence. Failures

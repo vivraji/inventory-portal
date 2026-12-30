@@ -26,7 +26,7 @@
 <p class="field-help">Select up to six photos for a review, including front and back, up to 20 MB total. JPG, PNG and WebP support AI; HEIC originals can be stored. Previously retained reference photos remain in the saved gallery.</p>
 <div id="aiPhotoList"></div>
 <div class="notice ai-disclosure">AI identify &amp; compare searches catalog identity information, then compares likely candidates using their stored photos and your new photos. Paid analysis uses Claude first, with OpenAI backup. Images and identifying details are sent only when you request analysis; stock changes only after you confirm Merge or Save.</div>
-<label class="review-mode"><input type="checkbox" id="independentReview" checked> Cross-check with both configured AI providers for stronger exact-match evidence</label>
+<label class="review-mode"><input type="checkbox" id="independentReview" checked> Cross-check with all configured AI providers for stronger exact-match evidence</label>
 <div class="actions"><button type="button" class="btn primary" id="intakeBtn" onclick="intake.analyze()">✧ AI identify &amp; compare</button><button type="button" class="btn" id="identifyBtn" onclick="identifyPhoto()">Identify only</button><button type="button" class="btn" onclick="intake.checkPending()">Check review status</button><button type="button" class="btn" onclick="intake.recoverLatest()">Recover last comparison · no AI charge</button></div>
 <span id="aiStatus" role="status" class="count"></span><p id="intakeStatus" role="status" class="field-help"></p>
 </section>
@@ -93,11 +93,11 @@
 <script src="/static/build.js?v=2"></script>
 <script src="/static/compare.js?v=3"></script>
 <script src="/static/details.js?v=4"></script>
-<script src="/static/reviews.js"></script>
+<script src="/static/reviews.js?v=2"></script>
 <script src="/static/search.js?v=4"></script>
 <script src="/static/sync.js"></script>
-<script src="/static/photos.js?v=6"></script>
-<script src="/static/intake.js?v=2"></script>
+<script src="/static/photos.js?v=7"></script>
+<script src="/static/intake.js?v=6"></script>
 <script>
 let components=[], stats={}, relationships={},linkedOpened=false, editing=null, formVersion=0,pendingSimilarity=null,saving=false,currentComparison=null;const comparedIds=new Set(),openSimilarIds=new Set();const $=id=>document.getElementById(id);
 function toast(msg){$('toast').textContent=msg;$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),4000)}
@@ -145,8 +145,21 @@ async function identifyPhoto(){
         const data=new FormData();files.forEach(file=>data.append('files',file));
         const x=await api('/api/identify',{method:'POST',body:data});
         if(version!==formVersion)return;
-        prefillComponentMetadata($('form'),x);
-        $('aiStatus').textContent=(x.provider==='claude'?'Claude':'OpenAI backup')+' · Confidence: '+(x.confidence||'unknown')+(x.uncertainty?' — '+x.uncertainty:'')+(x.fallback_detail?' · '+x.fallback_detail:'')+(Array.isArray(x.metadata_warnings)&&x.metadata_warnings.length?' · '+x.metadata_warnings.join(' '):'')+(x.diagnostic_id?' · Log ID: '+x.diagnostic_id:'');
+        const providerName=({gemini:'Gemini',claude:'Claude',openai:'OpenAI'})[x.provider]||x.provider||'Unknown provider';
+        if(editing&&x.provider==='gemini'&&x.confidence==='high'&&x.auto_enrich_eligible===true){
+            const savedPhotos=await photoEditor.save(uploadPhoto,{includeReferences:true});
+            const photos=[...new Set([savedPhotos.image,savedPhotos.image_back,...savedPhotos.reference_photos].filter(Boolean))];
+            await api('/api/components/'+encodeURIComponent(editing)+'/identify-enrichment',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...x,photos})});
+            if(version!==formVersion)return;
+            const ident=editing;closeForm();await refresh();
+            toast('High-confidence Gemini identification merged into '+(components.find(c=>c.id===ident)?.inventory_number||'the saved item')+'. Quantity was unchanged.');
+            return;
+        }
+        prefillComponentMetadata($('form'),x,{preserveExisting:Boolean(editing)});
+        intake.applyIdentification(x);
+        const independent=x.independent_review;
+        const independentText=independent?.provider?' · '+independent.provider+' '+(independent.confidence||'unknown')+(independent.corroborates?' corroborated':' did not corroborate'):'';
+        $('aiStatus').textContent=providerName+' · Confidence: '+(x.confidence||'unknown')+independentText+(x.uncertainty?' — '+x.uncertainty:'')+(x.fallback_detail?' · '+x.fallback_detail:'')+(Array.isArray(x.metadata_warnings)&&x.metadata_warnings.length?' · '+x.metadata_warnings.join(' '):'')+(x.diagnostic_id?' · Log ID: '+x.diagnostic_id:'')+(editing?' · Review suggestions and save manually.':'');
         toast('Component metadata filled. Review the suggestions, then save.');
     }catch(e){if(version===formVersion){$('aiStatus').textContent=e.message;toast(e.message)}}finally{b.disabled=false}
 }

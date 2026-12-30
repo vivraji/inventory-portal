@@ -16,6 +16,24 @@ window.intake = (() => {
         value.labels=[...(value.labels||[]),...labels.split('\n').map(s=>s.trim()).filter(s=>s&&!known.has(s)).map(text=>({text,kind:'manufacturer',source:'manual'}))];
         return value;
     }
+    function applyIdentification(suggestion){
+        metadata=parse(byId('form').elements.namedItem('catalog_data')?.value||JSON.stringify(metadata));
+        metadata.identity={...(metadata.identity||{})};
+        for(const [key,value] of Object.entries(suggestion.identity||{})){
+            if(value&&!String(metadata.identity[key]||'').trim())metadata.identity[key]=String(value).trim();
+            const input=byId('form').elements.namedItem('identity_'+key);
+            if(input&&!String(input.value||'').trim()&&value)input.value=String(value).trim();
+        }
+        metadata.labels=metadata.labels||[];
+        const labels=metadata.labels,known=new Set(labels.map(label=>label.text));
+        for(const label of suggestion.labels||[])if(label.text&&!known.has(label.text)){
+            metadata.labels.push({text:label.text,kind:label.kind||'manufacturer',source:'ai-identify',photo_index:label.photo_index});
+            known.add(label.text);
+        }
+        const labelField=byId('form').elements.namedItem('label_text');
+        if(labelField)labelField.value=metadata.labels.map(label=>label.text).join('\n');
+        return metadata;
+    }
     function key(draft){const data=parse(draft.catalog_data);return JSON.stringify({
         fields:['name','category','manufacturer','model','notes'].map(k=>draft[k]||''),
         identity:data.identity||{},labels:data.labels||[],photos:photoKey(),observed:data.identification?.notes||''})}
@@ -45,14 +63,16 @@ window.intake = (() => {
         if(stale)box.append(node('p','Identifying details or photos changed. Run Identify & compare again before merging.','evidence-warning'));
         function renderFinding(finding,container){
             const saved=finding.component,card=node('article',undefined,'intake-match '+finding.classification);
+            const reviewerName=opinion=>opinion.role==='primary'?opinion.provider+' · primary':opinion.provider;
             const title={exact:'Exact model match',related:'Related · different variant',different:'Different component',uncertain:'Needs more evidence'}[finding.classification];
             const confidence=finding.confidence==='unknown'?'Confidence not established':finding.confidence+' confidence';
             card.append(node('strong',title+(finding.classification==='different'?' · excluded':' · '+confidence)),node('h4',saved.inventory_number+' · '+saved.name));
+            if(finding.primary_provider)card.append(node('p','Primary reviewer: '+finding.primary_provider,'field-help'));
             card.append(node('p','Storage recorded in this review: '+(saved.location||'Unassigned')+' · '+saved.quantity+' units.'));
             card.append(node('p',finding.reason));
-            for(const opinion of finding.provider_findings||[])if(opinion.status!=='ok')card.append(node('p',opinion.provider+': '+(opinion.message||(opinion.error==='ValidationError'?'Invalid comparison response; review incomplete.':'Review unavailable ('+(opinion.error||'unknown error')+').')),'evidence-warning'));
+            for(const opinion of finding.provider_findings||[])if(opinion.status!=='ok')card.append(node('p',reviewerName(opinion)+': '+(opinion.message||(opinion.error==='ValidationError'?'Invalid comparison response; review incomplete.':'Review unavailable ('+(opinion.error||'unknown error')+').')),'evidence-warning'));
             const evidence=node('details',undefined,'comparison-evidence');evidence.append(node('summary','Evidence, differences and reviewer findings'));
-            for(const opinion of finding.provider_findings||[])evidence.append(node('p',opinion.provider+': '+(opinion.status==='ok'?opinion.classification+' · '+opinion.confidence+' · '+opinion.reason:opinion.message||opinion.error||'Review unavailable'),'field-help'));
+            for(const opinion of finding.provider_findings||[])evidence.append(node('p',reviewerName(opinion)+': '+(opinion.status==='ok'?opinion.classification+' · '+opinion.confidence+' · '+opinion.reason:opinion.message||opinion.error||'Review unavailable'),'field-help'));
             for(const text of [...finding.differences,...finding.missing_evidence,...(finding.identity_warnings||[])])evidence.append(node('p',text,'evidence-warning'));
             card.append(evidence);
             const actions=node('div',undefined,'actions');
@@ -70,6 +90,7 @@ window.intake = (() => {
     }
     function applyReview(value,version){
         if(version!==formVersion){status('The review finished, but the form changed. Your edits were kept. Run a new review to compare the updated evidence.');return}
+        if(value.status==='saved'||value.status==='merged'){status('This arrival was already saved or merged. It cannot add stock again.');return}
         if(value.status!=='complete'){status(value.error||'This review is still processing. Use Check review status to recover its result.');return}
         metadata=parse(value.draft.catalog_data);prefillComponentMetadata(byId('form'),value.draft);
         for(const field of identityFields)byId('form').elements.namedItem('identity_'+field).value=metadata.identity?.[field]||'';
@@ -100,7 +121,7 @@ window.intake = (() => {
         if(busy)return;setBusy(true);
         try{
             const value=await api('/api/intake/reviews/latest');
-            if(value.status==='merged'){status('The latest arrival was already merged. It cannot be added twice.');return}
+            if(value.status==='merged'||value.status==='saved'){status('The latest arrival was already '+value.status+'. It cannot be added twice.');return}
             const form=byId('form');
             if((editing||form.elements.namedItem('name').value||photoEditor.slots().some(p=>p.path||p.file))&&!confirm('Replace the current draft with the last saved comparison? No AI calls or stock changes will be made.'))return;
             form.reset();editing=value.source_component_id||null;formVersion++;
@@ -151,7 +172,8 @@ window.intake = (() => {
             const result=await api('/api/use-case-research',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(draft)});
             if(version!==formVersion){status('Research finished, but the identifying details changed. Your existing use cases were kept.');return}
             research=result;const box=byId('researchPreview');box.replaceChildren();box.hidden=false;
-            box.append(node('h4','Researched uses · review before adding'),node('p',result.summary));
+            const route=result.provider===result.summarizer?'Provider: '+result.provider:'Source search: '+result.provider+' · synthesis: '+result.summarizer;
+            box.append(node('h4','Researched uses · review before adding'),node('p',route,'field-help'),node('p',result.summary));
             for(const use of result.use_cases){box.append(node('h4',use.title+' · '+use.compatibility.replaceAll('_',' ')),node('p',use.description));if(use.requirements)box.append(node('p','Needs: '+use.requirements));if(use.limitations)box.append(node('p','Limits: '+use.limitations))}
             const refs=node('ul');for(const source of result.sources){const li=node('li'),link=node('a',source.title);if(safeReferenceURL(source.url)){link.href=source.url;link.target='_blank';link.rel='noopener noreferrer';li.append(link);refs.append(li)}}box.append(refs);
             if(result.uncertainty)box.append(node('p',result.uncertainty,'evidence-warning'));
@@ -159,7 +181,7 @@ window.intake = (() => {
                 const field=byId('form').elements.namedItem('use_case');const text=[field.value.trim(),research.use_case].filter(Boolean).join('\n\n');
                 if(text.length>30000){toast('Combined use cases exceed 30000 characters. Review the existing text before appending.');return}
                 field.value=text;metadata.sources=unique([...(metadata.sources||[]),...research.sources]);metadata.use_cases=unique([...(metadata.use_cases||[]),...research.use_cases]);
-                metadata.research={provider:research.provider,researched_at:research.researched_at,uncertainty:research.uncertainty};
+                metadata.research={provider:research.provider,summarizer:research.summarizer,researched_at:research.researched_at,uncertainty:research.uncertainty};
                 use.disabled=true;status('Researched use cases added to this draft. Save or confirm the exact-match merge to retain them.');
             };box.append(use);status('Research ready. Check board compatibility and references before adding it to the draft.');
         }catch(error){status(error.message);toast(error.message)}finally{setBusy(false)}
@@ -171,7 +193,7 @@ window.intake = (() => {
         else if(name==='quantity'||name==='location'){if(review)render()}
     });
     byId('mergeMove').addEventListener('change',()=>{byId('confirmMerge').disabled=plan?.move_required&&!byId('mergeMove').checked});
-    return {reset,collect,persist,analyze,checkPending,recoverLatest,previewMerge,confirmMerge,researchUses,render,
+    return {reset,collect,applyIdentification,persist,analyze,checkPending,recoverLatest,previewMerge,confirmMerge,researchUses,render,
         get busy(){return busy},current,
         invalidatePhotos(){reviewKey='';if(review)render()},
         separateApproved(draft){return separateKey===key(draft)},

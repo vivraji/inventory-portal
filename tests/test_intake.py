@@ -25,7 +25,7 @@ class IntakeTests(unittest.TestCase):
         spec=importlib.util.spec_from_file_location('isolated_intake_'+uuid.uuid4().hex,self.root/'app.py')
         self.module=importlib.util.module_from_spec(spec);spec.loader.exec_module(self.module)
         self.client=TestClient(self.module.app);self.addCleanup(self.client.close)
-        self.env=patch.dict(self.module.os.environ,{'ANTHROPIC_API_KEY':'test-only','OPENAI_API_KEY':''});self.env.start();self.addCleanup(self.env.stop)
+        self.env=patch.dict(self.module.os.environ,{'GEMINI_API_KEY':'','ANTHROPIC_API_KEY':'test-only','OPENAI_API_KEY':''});self.env.start();self.addCleanup(self.env.stop)
         data=io.BytesIO();Image.new('RGB',(32,24),'green').save(data,format='PNG');self.photo_bytes=data.getvalue()
         self.old_photo=self.upload();self.new_photo=self.upload()
         self.identity={'chip':'ESP32-C3','board':'ESP32-C3 Super Mini','form_factor':'Super Mini','revision':'1','flash':'4 MB'}
@@ -70,6 +70,40 @@ class IntakeTests(unittest.TestCase):
 
     def current(self):
         return next(c for c in self.client.get('/api/components').json() if c['id']==self.saved['id'])
+
+    def test_high_confidence_gemini_identification_enriches_saved_item_without_changing_stock(self):
+        payload={'provider':'gemini','confidence':'high','auto_enrich_eligible':True,
+            'independent_review':{'provider':'claude','confidence':'medium','corroborates':True},
+            'name':'Replacement name','category':'Other',
+            'manufacturer':'Replacement maker','model':'Replacement model',
+            'notes':'New visible details and warning.',
+            'identity':{**self.identity,'function':'temperature sensing','board':'Replacement board'},
+            'labels':[{'text':'OLD PRINTED LABEL','photo_index':0,'kind':'manufacturer'},
+                      {'text':'NEW PRINTED LABEL','photo_index':0,'kind':'board'}],
+            'photos':[self.new_photo]}
+        response=self.client.post('/api/components/'+self.saved['id']+'/identify-enrichment',json=payload)
+        self.assertEqual(response.status_code,200,response.text)
+        result=response.json();metadata=json.loads(result['catalog_data'])
+        self.assertEqual(result['name'],self.saved['name'])
+        self.assertEqual(result['manufacturer'],self.saved['manufacturer'])
+        self.assertEqual(result['model'],self.saved['model'])
+        self.assertEqual(result['quantity'],self.saved['quantity'])
+        self.assertEqual(result['image'],self.saved['image'])
+        self.assertIn('Original complete description and warning.',result['notes'])
+        self.assertIn('New visible details and warning.',result['notes'])
+        self.assertEqual(metadata['identity']['board'],self.identity['board'])
+        self.assertEqual(metadata['identity']['function'],'temperature sensing')
+        self.assertEqual([label['text'] for label in metadata['labels']],['OLD PRINTED LABEL','NEW PRINTED LABEL'])
+        self.assertEqual(metadata['photos'],[self.old_photo,self.new_photo])
+
+    def test_non_gemini_or_non_high_identification_cannot_auto_enrich(self):
+        for provider,confidence in [('gemini','medium'),('claude','high'),('gemini','high')]:
+            response=self.client.post('/api/components/'+self.saved['id']+'/identify-enrichment',json={
+                'provider':provider,'confidence':confidence,'auto_enrich_eligible':False,
+                'independent_review':{'provider':'claude','confidence':'high','corroborates':True},
+                'name':'Replacement','labels':[]})
+            self.assertEqual(response.status_code,422 if provider=='claude' else 409)
+            self.assertEqual(self.current()['notes'],self.saved['notes'])
 
     def test_exact_preview_adds_quantity_once_and_preserves_all_originals(self):
         review,_=self.review();self.assertTrue(review['matches'][0]['can_merge'])
@@ -246,6 +280,34 @@ class IntakeTests(unittest.TestCase):
         self.client.put('/api/components/'+second['id'],params={'allow_similar':True},json={**second,'category':'Display Modules'})
         links=self.client.get('/api/components/relationships').json()
         self.assertIn(second['id'],[c['id'] for c in links[first['id']]])
+
+    def test_arrival_saved_separately_cannot_later_be_merged_or_recovered_as_new(self):
+        review,_=self.review()
+        with self.module.db() as con:original=con.execute('SELECT result_json FROM intake_reviews WHERE id=?',(review['review_id'],)).fetchone()[0]
+        created=self.create(review['draft'])
+        recovered=self.client.get('/api/intake/reviews/latest').json()
+        self.assertEqual(recovered['status'],'saved');self.assertEqual(recovered['saved_component_id'],created['id'])
+        self.assertTrue(all(not finding['can_merge'] for finding in recovered['findings']))
+        for action in ('merge-preview','merge'):
+            response=self.client.post('/api/intake/reviews/'+review['review_id']+'/'+action,json={'target_id':self.saved['id'],'incoming':review['draft'],'approved':True})
+            self.assertEqual(response.status_code,409,response.text)
+        self.assertEqual(self.current()['quantity'],3)
+        with self.module.db() as con:self.assertEqual(con.execute('SELECT result_json FROM intake_reviews WHERE id=?',(review['review_id'],)).fetchone()[0],original)
+        self.assertEqual(self.client.post('/api/components?allow_similar=true',json=review['draft']).status_code,409)
+        new_review,_=self.review()
+        self.assertNotEqual(new_review['review_id'],review['review_id'])
+        self.assertEqual(self.client.get('/api/intake/reviews/'+new_review['review_id']).json()['status'],'complete')
+        self.assertTrue(any(f['can_merge'] for f in new_review['matches']))
+
+    def test_concurrent_separate_save_and_merge_count_the_arrival_once(self):
+        review,_=self.review();body,_=self.merge_body(review)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            separate=pool.submit(lambda:self.client.post('/api/components?allow_similar=true',json=review['draft']))
+            merged=pool.submit(lambda:self.client.post('/api/intake/reviews/'+review['review_id']+'/merge',json=body))
+            responses=[separate.result(),merged.result()]
+        self.assertIn([r.status_code for r in responses],([201,409],[409,200]))
+        self.assertEqual(sum(c['quantity'] for c in self.client.get('/api/components').json()),5)
+        self.assertEqual(self.client.post('/api/components?allow_similar=true',json=review['draft']).status_code,409)
 
 
 if __name__=='__main__':unittest.main()
